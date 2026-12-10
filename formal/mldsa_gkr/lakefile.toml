@@ -1,0 +1,30 @@
+name = "mldsa_gkr"
+defaultTargets = ["MldsaGkr", "MLDSA.Spec.Tests"]
+
+[leanOptions]
+warningAsError = true
+autoImplicit = false
+relaxedAutoImplicit = false
+# Batteries' `unreachableTactic` and `unnecessarySeqFocus` linters, which run interpreted, replaced by
+# the core's compiled copies of them.
+weak.linter.unreachableTactic = false
+weak.linter.unnecessarySeqFocus = false
+linter.extra.unreachableTactic = true
+linter.extra.unnecessarySeqFocus = true
+
+[[require]]
+name = "lean-vm"
+path = "../lean_vm"
+
+[[lean_lib]]
+name = "MldsaGkr"
+
+[[lean_lib]]
+name = "MLDSA"
+
+[[lean_lib]]
+name = "Gadget"
+
+[[lean_exe]]
+name = "mldsa-replay"
+root = "Replay"

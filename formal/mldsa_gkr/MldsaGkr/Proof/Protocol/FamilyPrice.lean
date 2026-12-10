@@ -1,0 +1,133 @@
+import MldsaGkr.Proof.Protocol.ChainPrice
+namespace MldsaGkr.Proof.Protocol
+open MldsaGkr.Verifier MldsaGkr.Reduction GadgetLayer FixedProjection TerminalDraw
+open MldsaGkr.Bridge.StatementTree (Count)
+open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier VerifierProgram
+open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Whir.Sound
+open scoped ENNReal Classical
+noncomputable section
+set_option maxHeartbeats 800000
+set_option maxRecDepth 30000
+
+private def layerPlan (width : Nat) : LayerOp → List Op
+  | (_,some gates) => fixedOps width gates.length | (_,none) => rounds 2 10
+
+private def startBits (h : Nat) (f : TerminalDraw.Family) := 4+High h (memberBits f)+Nat.clog 2 f.live
+def coreCosts (h : Nat) (f : TerminalDraw.Family) := [startBits h f] ++ List.replicate (startBits h f) 0 ++ [0] ++
+  (layerCode (net f)).flatMap (layerCosts (High h (memberBits f)))
+private def corePlan (h : Nat) (f : TerminalDraw.Family) :=
+  Fits.workOps (grindingBits (startBits h f)) ++ Verifier.draws (startBits h f) ++ [.read] ++
+    (layerCode (net f)).flatMap (layerPlan (High h (memberBits f)))
+private def targetsCosts (f : TerminalDraw.Family) := List.replicate (if stage f = .pw then 0 else 8) 0
+
+private theorem familyFitCore (h : Nat) (f : TerminalDraw.Family) :
+    Fits (fun _ => True) (corePlan h f) (familyCore (h:=h) f) := by
+  let k := High h (memberBits f)
+  unfold corePlan familyCore
+  simp only [List.append_assoc]
+  refine (Fits.grind _).seq fun _ _ => (Fits.draws _).seq fun xs len => Fits.scalar.seq fun _ _ =>
+    (Fits.check _).seq fun _ _ => ?_
+  have pt : (nativeInitial (4+k) f.live xs).point.length=k := by
+    change xs.length=startBits h f at len
+    simp [nativeInitial,len,startBits,k]
+  apply Fits.weakening (Q:=fun x : GadgetClaim => x.point.length=k) (R:=fun _ => True) _ (fun _ _ => trivial)
+  apply foldFit (Q:=fun x : GadgetClaim => x.point.length=k) (hb:=pt)
+  rintro c len ⟨width,gs⟩
+  cases gs with
+  | none =>
+    have enough : 4+h-4+10 ≤ c.point.length := by rw [len]; dsimp [k,High]; lia
+    exact (selectionFit (4+h) width c enough).weakening fun _ eq => eq.trans len
+  | some gates =>
+    have fit := fixedFit width gates c
+    rw [len] at fit
+    exact fit
+
+private theorem layer_length (width : Nat) (op : LayerOp) :
+    (layerCosts width op).length = (layerPlan width op).length := by
+  obtain ⟨w,gs⟩ := op
+  cases gs with
+  | none => simp [layerCosts,layerPlan,Tariff.copies]
+  | some gates => exact fixedLength width gates.length
+
+private theorem coreLength (h : Nat) (f : TerminalDraw.Family) :
+    (coreCosts h f).length=(corePlan h f).length := by
+  have bits : 8 < startBits h f := by unfold startBits High; lia
+  simp only [coreCosts,corePlan,List.length_append,List.length_singleton,List.length_replicate,
+    draws,Fits.workOps,ite_eq_right (positive_work bits),List.length_flatMap]
+  congr 1
+  congr 1
+  exact List.map_congr_left fun op _ => layer_length _ op
+
+private theorem familySchedule (h : Nat) (f : TerminalDraw.Family) :
+    Tariff.family (4+h) (stage f)=coreCosts h f++targetsCosts f := by
+  have fam : Tariff.family (4+h) (stage f) =
+      Tariff.gadget (4+h) (stage f) (stageLayers f) (memberBits f) := by cases f <;> rfl
+  have width : 4+h+10+memberBits f = 4+High h (memberBits f) := by unfold High; lia
+  have last : log2Ceil ((stageLayers f).getLast?.getD []).length = Nat.clog 2 f.live := by
+    rw [stage_width]; cases f <;> decide
+  rw [fam,coreCosts,←native_layers]
+  simp only [Tariff.gadget,nativeLayers,List.flatMap_map,width,last,startBits,targetsCosts,
+    Nat.add_sub_cancel_left,List.append_assoc]
+  congr 1
+  congr 1
+  congr 1
+  apply congrArg₂ List.append
+  · apply List.flatMap_congr
+    rintro ⟨x,i⟩ _
+    dsimp only
+    split <;> rfl
+  · split <;> rfl
+
+theorem coreBill {h} (f hp g carry) :
+    Meter.Bill (familyCoreSpecAll (h:=h) f hp g carry) (coreCosts h f) := by
+  unfold coreCosts
+  simp only [List.append_assoc,List.singleton_append]
+  unfold familyCoreSpecAll
+  apply Meter.preWork le_rfl
+  intro _
+  refine Meter.seq (Fits.draws (startBits h f)) (by simp) (Meter.noMoves (noMoves_sampleN _)) ?_
+  intro xs len
+  meter_choose len
+  apply Meter.preRead zero_le
+  intro y
+  meter_cast
+  apply Meter.preCheck
+  intro _ _
+  apply chainBill
+
+private theorem targetsRate (p : Nat) (f : Verifier.Family) (c : GadgetClaim) (P : Prop) :
+    Meter.Rate ((localSpec% Gadget targetsSpec) p f c P) 0 := by
+  unfold_meter
+  by_cases eq : f=.pw
+  · meter_choose eq
+    apply Meter.noMoves
+    simp only [eq,ite_true]
+    exact .ret _
+  · meter_choose eq
+    meter_reindex
+    case p => rw [ite_eq_right eq]
+    case b => funext x hist; cases x; simp [eq]
+    apply Meter.noTail (Meter.runReadsSucc _ _ _ _ _ zero_le)
+    exact fun _ => (Opening.Priced.checkNoMove _).bind fun _ => .ret _
+
+theorem fixedFamilyBill {h} (hp f g carry) :
+    Meter.Bill (fixedGadgetSpecAll (h:=h) hp f g carry) (Tariff.family (4+h) (stage f)) := by
+  unfold fixedGadgetSpecAll
+  meter_cast
+  rw [familySchedule h f]
+  refine Meter.seq (familyFitCore h f) (coreLength h f) (coreBill f hp g carry) ?_
+  intro out _
+  apply Meter.zeroBill
+  meter_peel
+  apply targetsRate
+
+theorem familyBill (n : Verifier.Subject) {h} (he : n.depth = 4+h) (hp : 4+h ≤ 53) (d base f pending) :
+    Meter.Bill (gadgetSpec n (h:=h) he hp d base f pending) (Tariff.family n.depth (stage f)) := by
+  unfold gadgetSpec
+  meter_peel
+  rw [show Tariff.family n.depth (stage f)=Tariff.family (4+h) (stage f) from congrArg (fun p => Tariff.family p (stage f)) he]
+  meter_winner <;> apply fixedFamilyBill hp
+
+end
+end MldsaGkr.Proof.Protocol
+

@@ -5,8 +5,8 @@
 # guest are not committed: the first build that reads them writes them (`regen-guest.sh`), so
 # `statement`, `lean_vm`, `leanvm` and `lean` need cargo. `lake build` at the root runs it.
 #
-#   ./check-all.sh [lean] [vectors] [statement] [common] [lean_xmss] [lean_sphincs] [lean_da] [lean_vm] [leanvm]
-#   (default: all seven; `lean` is the first six, built together first, `vectors` is `leanvm`)
+#   ./check-all.sh [lean] [vectors] [statement] [common] [lean_xmss] [lean_sphincs] [lean_da] [lean_vm] [mldsa_gkr] [leanvm]
+#   (default: all eight; `lean` builds the seven proof projects, `vectors` is `leanvm`)
 #
 # The compiled checks and `lean` run under a virtual-memory cap of LEAN_VMEM_KB (default 40 GB);
 # `lake` itself cannot, as it reserves about 1 GB of address space per job: every build runs in
@@ -230,6 +230,42 @@ statement() {
   fi
 }
 
+mldsa_gkr() {
+  # The kernel reductions need the memory held by the preceding projects' checks.
+  wait_bg
+  no_escapes mldsa_gkr
+  lakefiles
+  cache_get mldsa_gkr
+  build mldsa_gkr MldsaGkr
+  local axioms_in=mldsa_gkr
+  axioms mldsa_gkr MldsaGkr MldsaGkr.profile MldsaGkr.config_matches_stock_ladder MldsaGkr.reject_size \
+    MldsaGkr.Verifier.program_off_tag MldsaGkr.Verifier.digestProgram_rowsFit \
+    MldsaGkr.program_eq_verifier MldsaGkr.fixed_table_program \
+    MldsaGkr.relation_fips_every_n \
+    MldsaGkr.interactive_sound_every_n \
+    MldsaGkr.group_discount_every_n \
+    MldsaGkr.sharp_margin_every_n \
+    MldsaGkr.rom_full_log_every_n \
+    MldsaGkr.deployed_relation_fips_every_n \
+    MldsaGkr.deployed_interactive_sound_every_n \
+    MldsaGkr.deployed_group_discount_every_n \
+    MldsaGkr.deployed_sharp_margin_every_n \
+    MldsaGkr.deployed_rom_full_log_every_n \
+    MldsaGkr.Extraction.Scheduled.innerExtractRpm_det \
+    MldsaGkr.Extraction.Scheduled.innerExtractRpm \
+    MldsaGkr.Extraction.Scheduled.innerExtractRpm_public \
+    MldsaGkr.Extraction.Scheduled.innerExtractRpm_public_all \
+    MldsaGkr.Extraction.innerExtractRpm_det \
+    MldsaGkr.Extraction.innerExtractRpm \
+    MldsaGkr.Extraction.innerExtractRpm_public \
+    MldsaGkr.Extraction.innerExtractRpm_public_all \
+    MldsaGkr.LeafFamily.intervals_cover \
+    MldsaGkr.LeafFamily.padding_indicator \
+    MldsaGkr.LeafFamily.tag_selects \
+    MldsaGkr.LeafFamily.tag_padding_iff \
+    MldsaGkr.LeafFamily.family_selection
+}
+
 common() {
   no_escapes common
   cache_get common
@@ -401,12 +437,12 @@ prover_diff() {
 projects=()
 for p in "$@"; do
   case $p in
-    lean) projects+=(together statement common lean_xmss lean_sphincs lean_da lean_vm) ;;
+    lean) projects+=(together statement common lean_xmss lean_sphincs lean_da lean_vm mldsa_gkr) ;;
     vectors) projects+=(leanvm) ;;
     *) projects+=("$p") ;;
   esac
 done
-[ ${#projects[@]} -gt 0 ] || projects=(together statement common lean_xmss lean_sphincs lean_da lean_vm leanvm)
+[ ${#projects[@]} -gt 0 ] || projects=(together statement common lean_xmss lean_sphincs lean_da lean_vm mldsa_gkr leanvm)
 # what the early build takes the early part of: the lean_vm builds and executables to come
 for p in "${projects[@]}"; do
   case $p in
@@ -417,7 +453,7 @@ for p in "${projects[@]}"; do
 done
 for p in "${projects[@]}"; do
   case $p in
-    together | statement | common | lean_xmss | lean_sphincs | lean_da | lean_vm | leanvm) "$p" ;;
+    together | statement | common | lean_xmss | lean_sphincs | lean_da | lean_vm | mldsa_gkr | leanvm) "$p" ;;
     *) fail "unknown project $p" ;;
   esac
 done
