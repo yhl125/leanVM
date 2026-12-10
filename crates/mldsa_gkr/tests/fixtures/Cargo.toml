@@ -1,0 +1,14 @@
+[package]
+name = "mldsa_test_fixtures"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+mldsa_gkr.workspace = true

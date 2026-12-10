@@ -13,6 +13,8 @@ members = [
     "crates/lean_da",
     "crates/claims",
     "crates/aggregation",
+    "crates/mldsa_gkr",
+    "crates/mldsa_gkr/tests/fixtures",
     "crates/lean_vm",
     "crates/stable_prover/*",
     "crates/experimental_prover/*",
@@ -37,6 +39,13 @@ needless_range_loop = "allow"
 too_many_arguments = "allow"
 
 [workspace.dependencies]
+mldsa_test_fixtures = { path = "crates/mldsa_gkr/tests/fixtures" }
+mldsa_gkr = { path = "crates/mldsa_gkr" }
+stable_primitives = { path = "crates/stable_prover/primitives" }
+experimental_primitives = { path = "crates/experimental_prover/primitives" }
+experimental_keccak_gkr = { path = "crates/experimental_prover/keccak_gkr" }
+experimental_pcs = { path = "crates/experimental_prover/pcs" }
+experimental_parallel = { path = "crates/experimental_prover/parallel" }
 allocator = { path = "crates/allocator" }
 bench_harness = { path = "crates/bench_harness" }
 verifier = { path = "crates/verifier" }

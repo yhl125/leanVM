@@ -1,0 +1,21 @@
+[package]
+name = "mldsa_gkr"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+keccak256.workspace = true
+verifier.workspace = true
+fiat_shamir_prover.workspace = true
+stable_primitives.workspace = true
+experimental_primitives.workspace = true
+experimental_keccak_gkr.workspace = true
+experimental_pcs.workspace = true
+experimental_parallel.workspace = true
+
+[dev-dependencies]
+mldsa_test_fixtures.workspace = true

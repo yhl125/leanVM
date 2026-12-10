@@ -877,6 +877,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "mldsa_gkr"
+version = "0.1.0"
+dependencies = [
+ "experimental_keccak_gkr",
+ "experimental_parallel",
+ "experimental_pcs",
+ "experimental_primitives",
+ "fiat_shamir_prover",
+ "keccak256",
+ "mldsa_test_fixtures",
+ "stable_primitives",
+ "verifier",
+]
+
+[[package]]
+name = "mldsa_test_fixtures"
+version = "0.1.0"
+dependencies = [
+ "mldsa_gkr",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
