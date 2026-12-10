@@ -9,6 +9,7 @@ use stable_lean_vm_core::StableProver;
 
 mod benchmark;
 mod fibonacci;
+mod mldsa;
 mod report;
 
 /// Run the CLI's command on prover `P`.
@@ -21,20 +22,27 @@ fn run<P: isa::Prover>(cli: Cli) {
         bench_harness::init_tracing();
     }
     match cli.command {
-        Command::Aggregate { xmss, sphincs, blobs } => {
-            benchmark::run_aggregation::<P>(xmss, sphincs, blobs, cli.log_inv_rate, plan);
+        Command::Aggregate {
+            xmss,
+            sphincs,
+            mldsa,
+            blobs,
+        } => {
+            benchmark::run_aggregation::<P>(xmss, sphincs, mldsa, blobs, cli.log_inv_rate, plan);
         }
         Command::Recursion {
             n,
             xmss_per_leaf,
             sphincs_per_leaf,
+            mldsa_per_leaf,
             blobs_per_leaf,
             leaf_log_inv_rate,
         } => {
             benchmark::run_recursion::<P>(
                 n,
-                xmss_per_leaf,
+                xmss_per_leaf.unwrap_or(if mldsa_per_leaf == 0 { 900 } else { 0 }),
                 sphincs_per_leaf,
+                mldsa_per_leaf,
                 blobs_per_leaf,
                 leaf_log_inv_rate.unwrap_or(cli.log_inv_rate),
                 cli.log_inv_rate,
@@ -110,6 +118,9 @@ enum Command {
         /// leanSPHINCS signatures to aggregate.
         #[arg(long, default_value = "0")]
         sphincs: usize,
+        /// ML-DSA-44 signatures to aggregate. Must match the generated leaf size.
+        #[arg(long, default_value = "0")]
+        mldsa: usize,
         /// Blobs in one LeanDA commitment (128 KiB each).
         #[arg(
             long,
@@ -123,13 +134,15 @@ enum Command {
         /// Number of child aggregates.
         #[arg(long, default_value = "2")]
         n: usize,
-        /// leanXMSS signatures in each child. Sets the child proof's committed size,
-        /// which is what the recursion cost should be quoted against.
-        #[arg(long, default_value = "900")]
-        xmss_per_leaf: usize,
+        /// leanXMSS signatures in each child (900 by default, or 0 with ML-DSA-44).
+        #[arg(long)]
+        xmss_per_leaf: Option<usize>,
         /// leanSPHINCS signatures in each child, on top of the leanXMSS ones.
         #[arg(long, default_value = "0")]
         sphincs_per_leaf: usize,
+        /// ML-DSA-44 signatures in each child. Must match the generated leaf size.
+        #[arg(long, default_value = "0")]
+        mldsa_per_leaf: usize,
         /// Blobs in each child's LeanDA commitment. Use --xmss-per-leaf 0 for blobs alone.
         #[arg(
             long,
