@@ -36,6 +36,20 @@ impl<F: Scalar, S: Search> ProverState<F, S> {
         }
     }
 
+    /// Continue with another field representation and search pool, retaining the full transcript.
+    pub fn retype<G: Scalar, T: Search>(self) -> ProverState<G, T> {
+        ProverState {
+            fs: FiatShamirState {
+                state: self.fs.state,
+                n_pending: self.fs.n_pending,
+                ground: self.fs.ground.map(|x| G::from_limbs(x.to_limbs())),
+            },
+            proof: self.proof,
+            openings: self.openings,
+            search: PhantomData,
+        }
+    }
+
     pub fn into_proof(mut self) -> Vec<u8> {
         self.proof.extend(self.openings.iter().rev().flatten());
         self.proof

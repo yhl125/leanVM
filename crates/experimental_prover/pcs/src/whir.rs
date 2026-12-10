@@ -660,7 +660,7 @@ impl Dense {
 
 /// The weight the opening starts from, as terms: the table `A`, one row of `n_terms` per lane, and the
 /// terms themselves, which project lanes onto them and lift a row of `A` over a lane.
-pub(crate) struct InitialBasis {
+pub struct InitialBasis {
     pub(crate) a: Vec<F128>,
     pub(crate) n_terms: usize,
     pub(crate) terms: Terms,
@@ -741,7 +741,7 @@ fn tail_sumcheck(ps: &mut ProverState, mut f: Vec<F128>, mut w: Vec<F128>, mut c
 ///
 /// Scalars enter the shared transcript as they are transmitted. The caller has already bound the initial commitment
 /// and target.
-pub(crate) fn recursive_prover_with_prepared_basis(
+pub fn recursive_prover_with_prepared_basis(
     config: &WhirConfig,
     log_n: usize,
     witness: Vec<F64>,

@@ -470,7 +470,7 @@ impl Projection {
 /// which project lanes onto them and lift a row of `A`.
 ///
 /// `stack` is the committed lanes, `lane_vars` must be at least 6, and every claim must lie inside `2^log_n` words.
-pub(super) fn initial_basis(
+pub fn initial_basis(
     stack: &[F64],
     log_n: usize,
     lane_vars: usize,

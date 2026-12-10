@@ -29,20 +29,20 @@ fn ternary(b: usize) -> usize {
 }
 
 /// Digits a weight splits into, and the values of one.
-const DIGIT_BITS: usize = 8;
-const DIGITS: usize = 128 / DIGIT_BITS;
+pub const DIGIT_BITS: usize = 8;
+pub const DIGITS: usize = 128 / DIGIT_BITS;
 // `add_rows` sums a digit's buckets into its two nibbles.
 const _: () = assert!(DIGIT_BITS == 8);
 /// The bits of a block position's products, 48 to each pack.
-pub(crate) const PAYLOAD_BITS: usize = 48 * PACKS;
+pub const PAYLOAD_BITS: usize = 48 * PACKS;
 /// The packs of a part of a block position, and the words of their products: with AVX2 the whole
 /// position, three registers with AVX-512 and six without; elsewhere a quarter, a block's worth of
 /// which stays in cache.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-const PART: usize = PACKS;
+pub const PART: usize = PACKS;
 #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
-const PART: usize = 8;
-const PART_WORDS: usize = 48 * PART / 64;
+pub const PART: usize = 8;
+pub const PART_WORDS: usize = 48 * PART / 64;
 // `pack` reads four products to three words and `add` XORs whole vectors, so `PART` divides by four
 // and `PART_WORDS` by each arm's lane count. A `PART` that broke either would drop products or store
 // past the array rather than fail to build.
@@ -59,14 +59,14 @@ const _: () = assert!(PART_WORDS.is_multiple_of(2));
 #[derive(Clone, Copy)]
 #[cfg_attr(all(target_arch = "x86_64", target_feature = "avx512f"), repr(C, align(64)))]
 #[cfg_attr(not(all(target_arch = "x86_64", target_feature = "avx512f")), repr(C, align(16)))]
-struct Part([u64; PART_WORDS]);
+pub struct Part(pub [u64; PART_WORDS]);
 
 impl Part {
-    const ZERO: Self = Self([0; PART_WORDS]);
+    pub const ZERO: Self = Self([0; PART_WORDS]);
 
     /// Product `q` at bits `48 * q ..`: four products to three words.
     #[inline(always)]
-    fn pack(products: &[u64; PART]) -> Self {
+    pub fn pack(products: &[u64; PART]) -> Self {
         let mut out = [0u64; PART_WORDS];
         for (out, p) in out.as_chunks_mut::<3>().0.iter_mut().zip(products.as_chunks::<4>().0) {
             *out = [p[0] | p[1] << 48, p[1] >> 16 | p[2] << 32, p[2] >> 32 | p[3] << 16];
@@ -75,7 +75,7 @@ impl Part {
     }
 
     #[inline(always)]
-    fn add(&mut self, other: &Self) {
+    pub fn add(&mut self, other: &Self) {
         #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
         // SAFETY: both parts are three registers, aligned to 64, and AVX-512 is enabled at compile time.
         unsafe {
@@ -121,7 +121,7 @@ impl Part {
 
 /// Digit `d` of a weight.
 #[inline(always)]
-fn digit(weight: F128, d: usize) -> usize {
+pub fn digit(weight: F128, d: usize) -> usize {
     let w = weight.to_limbs();
     (w[d / 8] >> (DIGIT_BITS * (d % 8))) as usize & ((1 << DIGIT_BITS) - 1)
 }
@@ -492,7 +492,7 @@ impl Sums {
 /// round's challenge is known: `F(R0)`, `F(R1)`, `Q(R0 + R1)`, `Q(R0 + R2)`, `Q(R1 + R3)` and
 /// `Q(R0 + R1 + R2 + R3)`, with `F` a row's value at `0` and `Q` the quadratic part of `F`, the value at infinity
 /// of a pair whose rows sum to its argument.
-struct Quad([F128; 6]);
+pub struct Quad(pub [F128; 6]);
 
 impl Quad {
     /// The round's values at `0` and at infinity once the round before it binds `r`.
@@ -500,7 +500,7 @@ impl Quad {
     /// Its pairs are `A = R0 + r (R0 + R1)` and `B = R2 + r (R2 + R3)`. `F` is quadratic, so
     /// `F(X + r Y) = F(X) + r (F(X + Y) + F(X) + Q(Y)) + r^2 Q(Y)`, and likewise `Q` with `Q` for `F`: `F(A)` is
     /// that at `X = R0`, `Y = R0 + R1`, and `Q(A + B)` at `X = R0 + R2`, `Y = R0 + R1 + R2 + R3`.
-    fn at(&self, r: F128) -> (F128, F128) {
+    pub fn at(&self, r: F128) -> (F128, F128) {
         let [f0, f1, q01, q02, q13, q0123] = self.0;
         let r2 = r.square();
         (

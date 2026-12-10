@@ -241,6 +241,32 @@ pub fn verify_whir(
     evaluate_basis: &dyn Fn(&[E]) -> E,
 ) -> Result<(), VerifierError> {
     let config = derive_config(log_n, log_inv_rate)?;
+    verify_config(transcript, log_n, lanes, &config, target, root, evaluate_basis)
+}
+
+/// Check an opening under the caller's validated commitment schedule.
+pub fn verify_checked_whir(
+    transcript: &mut Transcript,
+    log_n: usize,
+    lanes: usize,
+    config: &WhirConfig,
+    target: E,
+    root: Digest,
+    evaluate_basis: &dyn Fn(&[E]) -> E,
+) -> Result<(), VerifierError> {
+    require(transcript.checked(), VerifierError::WhirShape)?;
+    verify_config(transcript, log_n, lanes, config, target, root, evaluate_basis)
+}
+
+fn verify_config(
+    transcript: &mut Transcript,
+    log_n: usize,
+    lanes: usize,
+    config: &WhirConfig,
+    target: E,
+    root: Digest,
+    evaluate_basis: &dyn Fn(&[E]) -> E,
+) -> Result<(), VerifierError> {
     let levels = config.folds.len();
 
     let mut claim = target;

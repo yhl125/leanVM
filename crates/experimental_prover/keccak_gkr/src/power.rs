@@ -165,13 +165,32 @@ impl PowerField {
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
-        assert!(a.len() >= 4 * width && t.iter().chain([&c]).all(|row| row.len() >= 2 * width));
+        self.quad_sums_strided(a, c, t, width, width, run, sources)
+    }
+
+    /// Each operand row has two limbs separated by `stride` entries.
+    pub fn quad_sums_strided(
+        &self,
+        a: &[u64],
+        c: &[u64],
+        t: [&[u64]; 4],
+        width: usize,
+        stride: usize,
+        run: usize,
+        sources: &[(usize, usize)],
+    ) -> [[u64; 4]; 8] {
+        assert!(width <= a.len() / 4 && width <= c.len() / 2 && t.iter().all(|row| stride <= row.len() / 2));
         assert!(width.is_multiple_of(run));
-        assert!(sources.len() == width / run && sources.iter().all(|&(s1, s2)| s1.max(s2) + run <= width));
+        assert!(
+            sources.len() == width / run
+                && sources
+                    .iter()
+                    .all(|&(s1, s2)| run <= stride && s1.max(s2) <= stride - run)
+        );
         row_kernel!(
             run,
-            quad_sums(self, a, c, t, width, run, sources),
-            self.quad_sums_portable(a, c, t, width, run, sources)
+            quad_sums(self, a, c, t, width, stride, run, sources),
+            self.quad_sums_portable(a, c, t, width, stride, run, sources)
         )
     }
 
@@ -181,6 +200,7 @@ impl PowerField {
         c: &[u64],
         t: [&[u64]; 4],
         width: usize,
+        stride: usize,
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
@@ -188,8 +208,8 @@ impl PowerField {
         for (r, &(s1, s2)) in (0..width).step_by(run).zip(sources) {
             for o in 0..run {
                 let w = [0, 1].map(|k| get(&a[2 * k * width..], width, r + o));
-                let b = t.map(|t| self.mul_split(&get(t, width, s1 + o), &w));
-                let y = t.map(|t| get(t, width, s2 + o));
+                let b = t.map(|t| self.mul_split(&get(t, stride, s1 + o), &w));
+                let y = t.map(|t| get(t, stride, s2 + o));
                 let terms = quad_terms(b, y, get(c, width, r + o), |a, b| add(&a, &b));
                 for (sum, (b, y)) in sums.iter_mut().zip(terms) {
                     add_mul(sum, &b, &y);
@@ -379,6 +399,7 @@ mod x86 {
         c: &[u64],
         t: [&[u64]; 4],
         width: usize,
+        stride: usize,
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
@@ -390,8 +411,8 @@ mod x86 {
                     (
                         [0, 1].map(|k| load2(&a[2 * k * width..], width, r + o)),
                         load2(c, width, r + o),
-                        t.map(|t| load2(t, width, s1 + o)),
-                        t.map(|t| load2(t, width, s2 + o)),
+                        t.map(|t| load2(t, stride, s1 + o)),
+                        t.map(|t| load2(t, stride, s2 + o)),
                     )
                 };
                 let b = x.map(|x| mul_split(field, &x, &w));
@@ -553,6 +574,7 @@ mod neon {
         c: &[u64],
         t: [&[u64]; 4],
         width: usize,
+        stride: usize,
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
@@ -562,8 +584,8 @@ mod neon {
                 for o in (0..run).step_by(2) {
                     // The caller bounds `a` at two rows, one to each constant.
                     let w = [0, 1].map(|k| load2(&a[2 * k * width..], width, r + o));
-                    let b = t.map(|t| mul_split(field, &load2(t, width, s1 + o), &w));
-                    let y = t.map(|t| load2(t, width, s2 + o));
+                    let b = t.map(|t| mul_split(field, &load2(t, stride, s1 + o), &w));
+                    let y = t.map(|t| load2(t, stride, s2 + o));
                     let terms = quad_terms(b, y, load2(c, width, r + o), |a, b| xor2(&a, &b));
                     for (acc, (b, y)) in acc.iter_mut().zip(terms) {
                         let p = partial(&b, &y, ALL);
@@ -646,7 +668,10 @@ mod tests {
         let split = field.split_row(&ra0, width);
         let rows: [&[u64]; 4] = [&rb0, &rb1, &ra0, &ra1];
         let sums = field.quad_sums(&split, &ra1, rows, width, 8, &sources);
-        assert_eq!(sums, field.quad_sums_portable(&split, &ra1, rows, width, 8, &sources));
+        assert_eq!(
+            sums,
+            field.quad_sums_portable(&split, &ra1, rows, width, width, 8, &sources)
+        );
         // `F`, with the constant, and `Q`, without, of the sum of the rows picked.
         let value = |picked: &[usize], constant: F128| -> F128 {
             let t: Vec<F128> = (0..width)

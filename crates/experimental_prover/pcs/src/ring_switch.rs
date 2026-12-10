@@ -118,7 +118,7 @@ pub(crate) const MAP_CHALLENGES: usize = 16;
 /// `2·|S|` `K`-equations, in `128` `K`-unknowns, and with `2·|S| < 128` a
 /// nonzero error lies in the kernel for EVERY coefficient choice and passes
 /// with probability one.
-pub(crate) fn build_coordinate_weights(challenges: &[F128; MAP_CHALLENGES]) -> [F128; DEGREE_E] {
+pub fn build_coordinate_weights(challenges: &[F128; MAP_CHALLENGES]) -> [F128; DEGREE_E] {
     std::array::from_fn(|w| apply_map(coordinate_basis(w), challenges))
 }
 
@@ -143,7 +143,7 @@ fn apply_map(value: F128, challenges: &[F128; MAP_CHALLENGES]) -> F128 {
 
 /// Sample the map's challenges, `f_0..f_7` then `g_0..g_7`, after every ring-switch message has
 /// been bound.
-pub(crate) fn sample_map_challenges(ch: &mut ProverState) -> [F128; MAP_CHALLENGES] {
+pub fn sample_map_challenges(ch: &mut ProverState) -> [F128; MAP_CHALLENGES] {
     std::array::from_fn(|_| ch.sample())
 }
 
@@ -213,15 +213,15 @@ pub fn fold_ext_elems_naive(suffix_tensor: &[F128], coordinate_weights: &[F128; 
 /// Keeping the claim's point and its map avoids materializing one full
 /// `rs_eq_ind` vector per claim. The map already contains the claim's batching
 /// scalar, so combining several claims needs only additions.
-pub(crate) struct DeferredRingSwitchOutput {
-    pub(crate) batched_sumcheck_claim: F128,
-    pub(crate) weight: RingWeight,
+pub struct DeferredRingSwitchOutput {
+    pub batched_sumcheck_claim: F128,
+    pub weight: RingWeight,
 }
 
 /// `Phi(eq(point, y))` over a claim's suffix domain, for an F_2-linear `Phi` given by its
 /// value on every coordinate basis element of `E`.
 #[derive(Clone)]
-pub(crate) struct RingWeight {
+pub struct RingWeight {
     weights: [F128; DEGREE_E],
     point: Vec<F128>,
 }
@@ -321,7 +321,7 @@ impl RingFold {
 
 /// Finish a ring-switch claim without materializing its dense weight vector.
 /// The batching scalar is baked into both the target and the map.
-pub(crate) fn prove_finish_deferred(
+pub fn prove_finish_deferred(
     state: RingSwitchProveState,
     coordinate_weights: &[F128; DEGREE_E],
     lambda: F128,

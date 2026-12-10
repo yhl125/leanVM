@@ -115,6 +115,7 @@ pub struct Transcript<'a> {
     proof: &'a [u8],
     sponge: Sponge,
     read: Read,
+    canonical_nonce: bool,
     checked: bool, // false for a replay, which walks the proof and checks none of it
 }
 
@@ -124,7 +125,16 @@ impl<'a> Transcript<'a> {
             proof,
             sponge: Sponge::new(fiat_shamir_iv, public_input),
             read: Read::default(),
+            canonical_nonce: false,
             checked,
+        }
+    }
+
+    /// Checked inner transport, with one canonical base-field encoding per nonce.
+    pub fn new_checked_inner(proof: &'a [u8], iv: Digest, public_input: Digest) -> Self {
+        Self {
+            canonical_nonce: true,
+            ..Self::new(proof, iv, public_input, true)
         }
     }
 
@@ -188,6 +198,10 @@ impl<'a> Transcript<'a> {
             return Ok(());
         }
         let nonce = self.next()?;
+        require(
+            !self.canonical_nonce || nonce == E::new(nonce.c0, 0),
+            VerifierError::GrindingNonce,
+        )?;
         let pow = self.sponge.absorb_nonce(nonce);
         if self.checked {
             let mask = 1u64.checked_shl(bits).map_or(u64::MAX, |bit| bit - 1);

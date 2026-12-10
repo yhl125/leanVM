@@ -232,7 +232,7 @@ fn open(
 
 /// What the reduction leaves: the committed segment outputs as words at one point of q_keccak, if any segment's
 /// output is committed, and the column's 64 slices at another.
-pub(crate) struct KeccakOpenings {
+pub struct KeccakOpenings {
     pub outputs: Option<(Vec<E>, E)>,
     pub inputs: (Vec<E>, Vec<E>),
 }

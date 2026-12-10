@@ -58,6 +58,7 @@ use verifier::{BATCH_GRINDING_BITS, MAX_STACKED_CLAIMS, WhirConfig};
 
 mod basis;
 
+pub use basis::initial_basis;
 pub(crate) use basis::{SWEEP, Terms};
 
 // ---------------------------------------------------------------------------
