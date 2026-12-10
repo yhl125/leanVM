@@ -13,6 +13,7 @@ dependencies = [
  "lean_da",
  "lean_sphincs",
  "lean_xmss",
+ "mldsa_gkr",
  "stable_lean_vm_core",
  "stable_pcs",
  "stable_primitives",
@@ -817,6 +818,20 @@ name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
+
+[[package]]
+name = "mldsa_gkr"
+version = "0.1.0"
+dependencies = [
+ "experimental_keccak_gkr",
+ "experimental_parallel",
+ "experimental_pcs",
+ "experimental_primitives",
+ "fiat_shamir_prover",
+ "keccak256",
+ "stable_primitives",
+ "verifier",
+]
 
 [[package]]
 name = "napi"

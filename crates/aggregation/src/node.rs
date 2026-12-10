@@ -6,12 +6,12 @@ use super::child::gen_verify;
 use super::coverage::plan_coverage;
 use super::deferred::{DeferredBytecodeClaim, aggregate_deferred_claims, bytecode_sums};
 use super::error::AggregateError;
-use super::guest::{fiat_shamir_iv_scalars, unified_guest};
+use super::guest::GuestMode;
 #[cfg(test)]
 use super::hints::{FORGE, REFUSAL};
 use super::hints::{Hints, lean_sphincs_hints, lean_xmss_hints};
 use super::proof::{AggregateProof, is_sorted};
-use super::statement::{lean_sphincs_claim_cells, lean_xmss_claim_cells, list_split, statement_digest};
+use super::statement::{digest_for, lean_sphincs_claim_cells, lean_xmss_claim_cells, list_split, mldsa_claim_cells};
 use super::{AggregateClaims, MAX_LOG_INV_RATE, MAX_RECURSIONS, MIN_LOG_INV_RATE, OutputClaims};
 use fiat_shamir_prover::merkle::hash_to_scalars;
 use isa::{Prover, Stats};
@@ -40,8 +40,36 @@ use std::sync::{Mutex, PoisonError};
 /// - Call [`P::init`](Prover::init) once before the first.
 pub fn aggregate<P: Prover>(
     children: &[(AggregateClaims, AggregateProof)],
+    raw_lean_xmss: Vec<(LeanXmssPublicKey, lean_xmss::Message, LeanXmssSignature)>,
+    raw_lean_sphincs: Vec<(LeanSphincsPublicKey, lean_sphincs::Message, LeanSphincsSignature)>,
+    blobs: Option<&lean_da::BlobMatrix>,
+    output: OutputClaims,
+    log_inv_rate: usize,
+) -> Result<(AggregateClaims, AggregateProof, Stats), AggregateError> {
+    aggregate_for::<P>(
+        GuestMode::Stock,
+        children,
+        raw_lean_xmss,
+        raw_lean_sphincs,
+        None,
+        blobs,
+        output,
+        log_inv_rate,
+    )
+}
+
+/// The raw ML-DSA adapter supplies the ordered claim keys and advice for its guest check.
+pub(super) trait MldsaInput {
+    fn claims(&self) -> Result<Vec<super::MldsaClaim>, AggregateError>;
+    fn push_hints(&self, hints: &mut Hints, offsets: &[usize]) -> Result<(), AggregateError>;
+}
+
+pub(super) fn aggregate_for<P: Prover>(
+    mode: GuestMode,
+    children: &[(AggregateClaims, AggregateProof)],
     mut raw_lean_xmss: Vec<(LeanXmssPublicKey, lean_xmss::Message, LeanXmssSignature)>,
     mut raw_lean_sphincs: Vec<(LeanSphincsPublicKey, lean_sphincs::Message, LeanSphincsSignature)>,
+    raw_mldsa: Option<&dyn MldsaInput>,
     blobs: Option<&lean_da::BlobMatrix>,
     output: OutputClaims,
     log_inv_rate: usize,
@@ -91,7 +119,9 @@ pub fn aggregate<P: Prover>(
     };
 
     // The request's checks, on the claim lists alone, before any costly work.
-    if !children.iter().all(|(claims, _)| is_sorted(claims)) {
+    if !children.iter().all(|(claims, proof)| {
+        proof.mode == mode && is_sorted(claims) && (mode == GuestMode::Mldsa || claims.mldsa.is_empty())
+    }) {
         return Err(AggregateError::InvalidChild);
     }
     if declare.is_some_and(|claims| !is_sorted(claims)) {
@@ -101,8 +131,19 @@ pub fn aggregate<P: Prover>(
     }
     let raw_lean_xmss_claims = sorted_claims(&mut raw_lean_xmss);
     let raw_lean_sphincs_claims = sorted_claims(&mut raw_lean_sphincs);
-    let cover = plan_coverage(&raw_lean_xmss_claims, &raw_lean_sphincs_claims, children, declare)?;
-    if cover.lean_xmss.signers.is_empty() && cover.lean_sphincs.signers.is_empty() && da_root.is_none() {
+    let raw_mldsa_claims = raw_mldsa.map(MldsaInput::claims).transpose()?.unwrap_or_default();
+    let cover = plan_coverage(
+        &raw_lean_xmss_claims,
+        &raw_lean_sphincs_claims,
+        &raw_mldsa_claims,
+        children,
+        declare,
+    )?;
+    if cover.lean_xmss.signers.is_empty()
+        && cover.lean_sphincs.signers.is_empty()
+        && cover.mldsa.signers.is_empty()
+        && da_root.is_none()
+    {
         return Err(AggregateError::InvalidInput("nothing to publish"));
     }
 
@@ -113,7 +154,7 @@ pub fn aggregate<P: Prover>(
         .iter()
         .map(|(_, proof)| proof.defer.bytecode_point.clone())
         .collect();
-    let carried_sums = bytecode_sums::<P>(&carried_points);
+    let carried_sums = bytecode_sums::<P>(mode, &carried_points);
     let carried: Vec<DeferredBytecodeClaim> = carried_points
         .into_iter()
         .zip(&carried_sums)
@@ -122,12 +163,13 @@ pub fn aggregate<P: Prover>(
     let public_inputs: Vec<[F128; 2]> = children
         .iter()
         .zip(&carried)
-        .map(|((claims, _), defer)| statement_digest(claims, defer))
+        .map(|((claims, _), defer)| digest_for(mode, claims, defer))
         .collect();
     // One single-threaded replay per worker: nothing inside dispatches.
+    let program = mode.program();
     let summaries = P::map_collect(children.len(), |i| {
         let pi = public_input_bytes(&public_inputs[i]);
-        verifier::replay_unchecked(unified_guest().bytecode(), &pi, &children[i].1.proof)
+        verifier::replay_unchecked(program.bytecode(), &pi, &children[i].1.proof)
     });
     let summaries: Vec<verifier::Summary> = summaries
         .into_iter()
@@ -137,20 +179,25 @@ pub fn aggregate<P: Prover>(
 
     let _span = tracing::info_span!("Build witness").entered();
     let mut hints = Hints::default();
-    hints.push(
-        "meta",
-        vec![
-            count(cover.lean_xmss.signers.len()),
-            count(cover.lean_xmss.dups.len()),
-            count(raw_lean_xmss.len()),
-            count(cover.lean_sphincs.signers.len()),
-            count(cover.lean_sphincs.dups.len()),
-            count(raw_lean_sphincs.len()),
-            count(children.len()),
-            count(usize::from(blobs.is_some())),
-        ],
-    );
-    hints.push("fiat_shamir_iv", fiat_shamir_iv_scalars().to_vec());
+    let mut meta = vec![
+        count(cover.lean_xmss.signers.len()),
+        count(cover.lean_xmss.dups.len()),
+        count(raw_lean_xmss.len()),
+        count(cover.lean_sphincs.signers.len()),
+        count(cover.lean_sphincs.dups.len()),
+        count(raw_lean_sphincs.len()),
+        count(children.len()),
+        count(usize::from(blobs.is_some())),
+    ];
+    if mode == GuestMode::Mldsa {
+        meta.extend([
+            count(cover.mldsa.signers.len()),
+            count(cover.mldsa.dups.len()),
+            count(raw_mldsa_claims.len()),
+        ]);
+    }
+    hints.push("meta", meta);
+    hints.push("fiat_shamir_iv", mode.iv().to_vec());
     // Both lists in the guest's order, leanXMSS first: each one's split, its declared claims, then its duplicates.
     let lean_xmss_cells: Vec<[F128; 4]> = cover.lean_xmss.signers.iter().map(lean_xmss_claim_cells).collect();
     let lean_sphincs_cells: Vec<[F128; 4]> = cover
@@ -159,7 +206,8 @@ pub fn aggregate<P: Prover>(
         .iter()
         .map(lean_sphincs_claim_cells)
         .collect();
-    for cells in [&lean_xmss_cells, &lean_sphincs_cells] {
+    let mldsa_cells: Vec<[F128; 4]> = cover.mldsa.signers.iter().map(mldsa_claim_cells).collect();
+    for cells in [&lean_xmss_cells, &lean_sphincs_cells, &mldsa_cells] {
         if !cells.is_empty() {
             hints.push("signers_split", list_split(cells.len()));
         }
@@ -168,7 +216,8 @@ pub fn aggregate<P: Prover>(
         }
     }
     let dups = cover.lean_xmss.dups.iter().map(lean_xmss_claim_cells);
-    for claim in dups.chain(cover.lean_sphincs.dups.iter().map(lean_sphincs_claim_cells)) {
+    let dups = dups.chain(cover.lean_sphincs.dups.iter().map(lean_sphincs_claim_cells));
+    for claim in dups.chain(cover.mldsa.dups.iter().map(mldsa_claim_cells)) {
         hints.push("dup_claims", claim.to_vec());
     }
     // Each slot is hinted as an offset into its scheme's region, which is how one range check keeps a scheme's
@@ -198,22 +247,31 @@ pub fn aggregate<P: Prover>(
         }
     }
 
+    if let Some(batch) = raw_mldsa {
+        batch.push_hints(&mut hints, &cover.mldsa.raw)?;
+    }
+
     // Each child's fresh claim, the one its verification raises.
     let fresh_points: Vec<Vec<F128>> = summaries
         .iter()
         .map(|summary| summary.bytecode_point.iter().copied().map(from_scalar).collect())
         .collect();
-    let fresh_sums = bytecode_sums::<P>(&fresh_points);
-    let kbc = unified_guest().prog.len().trailing_zeros() as usize;
+    let fresh_sums = bytecode_sums::<P>(mode, &fresh_points);
+    let kbc = program.prog.len().trailing_zeros() as usize;
     // Each child's witness is its own, one child per worker: nothing inside dispatches.
     let verified = P::map_collect(children.len(), |i| gen_verify(kbc, &summaries[i]));
     drop(summaries);
     for (i, ((claims, _), verified)) in children.iter().zip(verified).enumerate() {
-        hints.push(
-            "child_meta",
-            vec![count(claims.lean_xmss.len()), count(claims.lean_sphincs.len())],
-        );
-        for offsets in [&cover.lean_xmss.children[i], &cover.lean_sphincs.children[i]] {
+        let mut meta = vec![count(claims.lean_xmss.len()), count(claims.lean_sphincs.len())];
+        if mode == GuestMode::Mldsa {
+            meta.push(count(claims.mldsa.len()));
+        }
+        hints.push("child_meta", meta);
+        for offsets in [
+            &cover.lean_xmss.children[i],
+            &cover.lean_sphincs.children[i],
+            &cover.mldsa.children[i],
+        ] {
             if offsets.is_empty() {
                 continue;
             }
@@ -241,7 +299,7 @@ pub fn aggregate<P: Prover>(
     drop(_span);
 
     let defer = if children.is_empty() {
-        let leaf = DeferredBytecodeClaim::leaf();
+        let leaf = DeferredBytecodeClaim::leaf_for(mode);
         hints.push("leaf_defer", vec![leaf.bytecode_value]);
         leaf
     } else {
@@ -257,7 +315,7 @@ pub fn aggregate<P: Prover>(
             .into_iter()
             .zip(carried_sums)
             .flat_map(|(fresh, carried)| [fresh, carried]);
-        let (batch_hints, reduced) = aggregate_deferred_claims::<P>(&public_inputs, &claims, sums.collect());
+        let (batch_hints, reduced) = aggregate_deferred_claims::<P>(mode, &public_inputs, &claims, sums.collect());
         hints.extend(batch_hints);
         reduced
     };
@@ -282,20 +340,21 @@ pub fn aggregate<P: Prover>(
     let claims = AggregateClaims {
         lean_xmss: cover.lean_xmss.signers,
         lean_sphincs: cover.lean_sphincs.signers,
+        mldsa: cover.mldsa.signers,
         da_commitment: da_root,
     };
     #[cfg(test)]
     if let Some(forge) = FORGE.with(|forge| forge.borrow_mut().take()) {
         forge(&mut hints);
     }
-    let public_input = statement_digest(&claims, &defer).map(|x| to_scalar(&x));
-    let (proof, stats) = P::prove(unified_guest(), &hints.witness(), public_input, log_inv_rate).map_err(|error| {
+    let public_input = digest_for(mode, &claims, &defer).map(|x| to_scalar(&x));
+    let (proof, stats) = P::prove(program, &hints.witness(), public_input, log_inv_rate).map_err(|error| {
         tracing::debug!(%error, "proving failed");
         #[cfg(test)]
         REFUSAL.with(|refusal| *refusal.borrow_mut() = Some(error));
         AggregateError::ProvingFailed
     })?;
-    let proof = AggregateProof { defer, proof };
+    let proof = AggregateProof { defer, proof, mode };
     Ok((claims, proof, stats))
 }
 

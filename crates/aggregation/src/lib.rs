@@ -45,20 +45,28 @@ mod deferred;
 mod error;
 mod guest;
 mod hints;
+mod leaf_profile;
+#[cfg(not(leanvm_guest_export))]
+mod mldsa;
 mod node;
 mod placeholders;
 mod proof;
+mod scheme_claims;
 #[cfg(any(test, feature = "signers-cache"))]
 pub mod signers_cache;
 mod statement;
 #[cfg(test)]
 mod tests;
 
-pub use claims::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, OutputClaims};
+pub use claims::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim, OutputClaims};
 pub use error::AggregateError;
-pub use guest::unified_guest;
+pub use guest::{mldsa_guest, unified_guest};
+pub use leaf_profile::MLDSA_LEAF_RECORDS;
+#[cfg(not(leanvm_guest_export))]
+pub use mldsa::{MldsaBatch, aggregate_mldsa, mldsa_key_hash};
 pub use node::aggregate;
 pub use proof::AggregateProof;
+pub use scheme_claims::{EipDependency, MLDSA_EIP_SCHEME_ID, claims_from_eip_dependencies, claims_to_eip_dependencies};
 
 /// The maximum number of child proofs one [`aggregate`] call can take.
 pub const MAX_RECURSIONS: usize = 16;

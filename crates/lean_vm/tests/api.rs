@@ -93,6 +93,7 @@ fn public_api_end_to_end() {
     let retained = AggregateClaims {
         lean_xmss: claims.lean_xmss.iter().filter(|(_, m)| *m != MSG_1).cloned().collect(),
         lean_sphincs: claims.lean_sphincs[1..].to_vec(),
+        mldsa: Vec::new(),
         da_commitment: Some(commitment),
     };
     let narrowed = aggregate(

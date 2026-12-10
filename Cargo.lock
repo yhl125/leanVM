@@ -13,6 +13,8 @@ dependencies = [
  "lean_da",
  "lean_sphincs",
  "lean_xmss",
+ "mldsa_gkr",
+ "mldsa_test_fixtures",
  "rand",
  "stable_lean_vm_core",
  "stable_pcs",

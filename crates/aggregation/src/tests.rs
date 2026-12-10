@@ -1,12 +1,12 @@
 use super::cells::{count, pack_16_bytes};
 use super::child::{QUERY_WINDOW_BITS, merkle_cap_depth, whir_levels};
-use super::deferred::{DeferredBytecodeClaim, bytecode_sums, bytecode_value, bytecode_vars};
+use super::deferred::{DeferredBytecodeClaim, bytecode_sums, bytecode_value};
 use super::error::AggregateError;
-use super::guest::{GUEST_SOURCE, compile_guest, unified_guest};
+use super::guest::{GUEST_SOURCE, GuestMode, compile_source, unified_guest};
 use super::hints::{FORGE, Forgery, Hints, LX_DIGIT_GROUP, LX_WINDOW, REFUSAL, digit_hints};
 use super::placeholders::placeholder_map;
 use super::proof::{AggregateProof, decode, encode};
-use super::statement::{CLAIM_GROUP, claim_list_digest, list_split, statement_digest};
+use super::statement::{CLAIM_GROUP, claim_list_digest, digest_for, list_split};
 use super::*;
 use fiat_shamir_prover::merkle::{hash_to_scalars, hash_words};
 use isa::Program;
@@ -144,7 +144,7 @@ fn assert_refused_at(refused: &str, function: &str, check: &str) {
 
 /// What the replay of a child's proof reads.
 fn replay((claims, proof): &Node) -> verifier::Summary {
-    let public_input = public_input_bytes(&statement_digest(claims, &proof.defer));
+    let public_input = public_input_bytes(&digest_for(GuestMode::Stock, claims, &proof.defer));
     verifier::replay_unchecked(unified_guest().bytecode(), &public_input, &proof.proof).unwrap()
 }
 
@@ -204,7 +204,7 @@ fn the_wire_layout_is_pinned() {
 /// the size being the fixed point.
 #[test]
 fn guest_compiles_reproducibly() {
-    let (one, two) = (compile_guest(20), compile_guest(20));
+    let (one, two) = (compile_source(GUEST_SOURCE, 20), compile_source(GUEST_SOURCE, 20));
     assert_eq!(
         format!("{:?}", one.prog),
         format!("{:?}", two.prog),
@@ -741,7 +741,7 @@ fn aggregate_two_to_one() {
     let signers = get_signers::<StableProver>(SMALL_LEAF_SIZE + big);
     let left = prove(&[], &signers[..SMALL_LEAF_SIZE], &[]);
     let right = prove(&[], &signers[SMALL_LEAF_SIZE - 3..], &[]);
-    let cover = super::coverage::plan_coverage(&[], &[], &[left.clone(), right.clone()], None).unwrap();
+    let cover = super::coverage::plan_coverage(&[], &[], &[], &[left.clone(), right.clone()], None).unwrap();
     assert!(
         !cover.lean_xmss.children[1].is_sorted_by(|a, b| a < b),
         "the right list takes the repeated-slot walk"
@@ -866,6 +866,7 @@ fn a_node_passes_on_one_childs_da_root() {
         let declare = selected.map(|da_commitment| AggregateClaims {
             lean_xmss: children[0].0.lean_xmss.clone(),
             lean_sphincs: vec![],
+            mldsa: Vec::new(),
             da_commitment,
         });
         let node = aggregate(
@@ -1818,17 +1819,23 @@ fn aggregate_three_levels() {
 #[test]
 fn bytecode_values_are_the_bytecode_evaluation() {
     let mut rng = StdRng::seed_from_u64(11);
-    let limbs = (0..bytecode_vars()).map(|_| rand::Rng::random::<(u64, u64)>(&mut rng));
+    let limbs = (0..GuestMode::Stock.bytecode_vars()).map(|_| rand::Rng::random::<(u64, u64)>(&mut rng));
     let points = [
         limbs.map(|(c0, c1)| F128::new(c0, c1)).collect(),
-        DeferredBytecodeClaim::leaf().bytecode_point,
+        DeferredBytecodeClaim::leaf_for(GuestMode::Stock).bytecode_point,
     ];
     StableProver::init();
-    for (sums, point) in bytecode_sums::<StableProver>(&points).iter().zip(&points) {
+    for (sums, point) in bytecode_sums::<StableProver>(super::guest::GuestMode::Stock, &points)
+        .iter()
+        .zip(&points)
+    {
         let scalars: Vec<_> = point.iter().map(to_scalar).collect();
         let value = from_scalar(unified_guest().bytecode().evaluate(&scalars).unwrap());
         assert_eq!(bytecode_value(sums, point), value);
-        assert_eq!(DeferredBytecodeClaim::recompute(point.clone()).bytecode_value, value);
+        assert_eq!(
+            DeferredBytecodeClaim::evaluate(GuestMode::Stock, point.clone()).bytecode_value,
+            value
+        );
     }
 }
 
@@ -1847,7 +1854,7 @@ fn a_forged_deferred_value_is_rejected() {
         ..honest.defer
     };
     *hints.entry_mut("leaf_defer", 0) = vec![defer.bytecode_value];
-    let public_input = statement_digest(&claims, &defer);
+    let public_input = digest_for(GuestMode::Stock, &claims, &defer);
     let (scalars, rate) = (
         public_input.map(|x| to_scalar(&x)),
         lean_vm_core::pcs::TEST_LOG_INV_RATE,
@@ -1855,7 +1862,11 @@ fn a_forged_deferred_value_is_rejected() {
     let (proof, _) = StableProver::prove(unified_guest(), &hints.witness(), scalars, rate).expect("any leaf value");
     let pi = public_input_bytes(&public_input);
     assert!(verifier::verify_execution(unified_guest().bytecode(), &pi, &proof).is_ok());
-    let forged = AggregateProof { defer, proof };
+    let forged = AggregateProof {
+        defer,
+        proof,
+        mode: super::guest::GuestMode::Stock,
+    };
     assert!(!forged.verify(&claims));
     assert!(!AggregateProof::from_bytes(&forged.to_bytes()).unwrap().verify(&claims));
 }
@@ -1894,4 +1905,40 @@ fn malformed_raw_signatures_are_errors() {
             Some(AggregateError::InvalidSignature)
         );
     }
+}
+
+#[test]
+fn mldsa_guest_identity() {
+    assert_eq!(
+        super::MLDSA_LEAF_RECORDS,
+        1024,
+        "the expected IV is for the default guest"
+    );
+    let iv = super::mldsa_guest()
+        .bytecode()
+        .fiat_shamir_iv()
+        .map(|b| format!("{b:02x}"))
+        .concat();
+    assert_eq!(
+        (PROTOCOL_VERSION, iv.as_str()),
+        (5, "21ea1dc7b37852cbc9fe8d2a6c3e9f98ba0d204266db482411b2ec5c8af5911e"),
+        "the ML-DSA guest changed: bump PROTOCOL_VERSION"
+    );
+}
+
+#[test]
+fn stock_guest_source_is_the_upstream_file() {
+    let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../guests/lean_ethereum.py")).unwrap();
+    assert_eq!(super::guest::GUEST_SOURCE, file);
+}
+
+#[test]
+fn mldsa_guest_source_has_no_stock_main() {
+    let (source, stock) = (super::guest::mldsa_source(), super::guest::stock_main());
+    assert!(stock.starts_with("def main():\n") && !source.contains(stock));
+    assert_eq!(
+        source.matches("\ndef main():\n").count(),
+        1,
+        "one entry: recursion.py's"
+    );
 }

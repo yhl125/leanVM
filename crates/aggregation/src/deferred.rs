@@ -1,7 +1,7 @@
 //! The deferred claim on the stacked bytecode and the sumcheck that batches it.
 
 use super::cells::count;
-use super::guest::unified_guest;
+use super::guest::GuestMode;
 use super::hints::SubHints;
 use fiat_shamir_prover::{FiatShamirState, RATE_SCALARS, Sequential, grinding_bits};
 use isa::Prover;
@@ -26,8 +26,8 @@ pub(super) struct DeferredBytecodeClaim {
 impl DeferredBytecodeClaim {
     /// What a leaf defers: the all-zeros point, where the value is just the
     /// table's first entry.
-    pub(super) fn leaf() -> Self {
-        Self::recompute(vec![F128::ZERO; bytecode_vars()])
+    pub(super) fn leaf_for(mode: GuestMode) -> Self {
+        Self::evaluate(mode, vec![F128::ZERO; mode.bytecode_vars()])
     }
 
     /// The claim at `bytecode_point`, its value read off the point's [`bytecode_sums`].
@@ -41,15 +41,15 @@ impl DeferredBytecodeClaim {
 
     /// The claim at `bytecode_point`, a point of [`bytecode_vars`] coordinates, evaluated by the `verifier` crate,
     /// scalar and single threaded: what a received aggregate is checked with.
-    pub(super) fn recompute(bytecode_point: Vec<F128>) -> Self {
+    pub(super) fn evaluate(mode: GuestMode, bytecode_point: Vec<F128>) -> Self {
         // Every leaf defers the all-zeros point, where the bytecode polynomial is just its table's first entry: a
         // leaf is the aggregate people verify most, and the general path is a pass over the whole table.
         let bytecode_value = if bytecode_point.iter().all(|x| *x == F128::ZERO) {
-            F128::new(unified_guest().stacked_bytecode()[0], 0)
+            F128::new(mode.program().stacked_bytecode()[0], 0)
         } else {
             let scalars: Vec<_> = bytecode_point.iter().map(to_scalar).collect();
             from_scalar(
-                unified_guest()
+                mode.program()
                     .bytecode()
                     .evaluate(&scalars)
                     .expect("a point of bytecode_vars() coordinates"),
@@ -71,10 +71,16 @@ impl DeferredBytecodeClaim {
 
 /// The rows of [`BLOCK`] entries of the stacked bytecode that hold its populated slots: every other row is
 /// structurally zero.
-fn bytecode_rows() -> Range<usize> {
-    static ROWS: std::sync::OnceLock<Range<usize>> = std::sync::OnceLock::new();
-    ROWS.get_or_init(|| {
-        let rows = unified_guest().stacked_bytecode().as_chunks::<BLOCK>().0;
+fn bytecode_rows(mode: GuestMode) -> Range<usize> {
+    use std::sync::OnceLock;
+    static STOCK_ROWS: OnceLock<Range<usize>> = OnceLock::new();
+    static MLDSA_ROWS: OnceLock<Range<usize>> = OnceLock::new();
+    let slot = match mode {
+        GuestMode::Stock => &STOCK_ROWS,
+        GuestMode::Mldsa => &MLDSA_ROWS,
+    };
+    slot.get_or_init(|| {
+        let rows = mode.program().stacked_bytecode().as_chunks::<BLOCK>().0;
         let per_slot = rows.len() >> BUS_BITS;
         assert!(
             per_slot.is_multiple_of(8),
@@ -97,9 +103,9 @@ const BLOCK: usize = 1 << BLOCK_VARS;
 /// out: `G(low) = Σ_r eq(point[BLOCK_VARS..], r) · row_r[low]`, over rows `r` of `BLOCK` entries. The weight
 /// `eq(point, ·)` is a product of a factor on the low variables and one on the rest, so the batch's low rounds run
 /// on these, and a point's value is read off its own ([`bytecode_value`]).
-pub(super) fn bytecode_sums<P: Prover>(points: &[Vec<F128>]) -> Vec<Vec<F128>> {
+pub(super) fn bytecode_sums<P: Prover>(mode: GuestMode, points: &[Vec<F128>]) -> Vec<Vec<F128>> {
     let _span = tracing::info_span!("Bytecode sums").entered();
-    let (table, live) = (unified_guest().stacked_bytecode(), bytecode_rows());
+    let (table, live) = (mode.program().stacked_bytecode(), bytecode_rows(mode));
     points
         .iter()
         .map(|point| {
@@ -124,12 +130,6 @@ pub(super) fn bytecode_value(sums: &[F128], point: &[F128]) -> F128 {
         .zip(sums)
         .map(|(&eq, &sum)| eq * sum)
         .sum()
-}
-
-/// Variables of a bytecode claim's point: the log row count plus the stacking
-/// selectors.
-pub(super) fn bytecode_vars() -> usize {
-    unified_guest().stacked_bytecode().len().trailing_zeros() as usize
 }
 
 fn fold_lsb(table: &mut Vec<F128>, challenge: F128) {
@@ -185,11 +185,12 @@ fn absorb_round(
 /// batched with its carried one at every child count, one included. Returns the guest hints and the single claim they
 /// reduce to.
 pub(super) fn aggregate_deferred_claims<P: Prover>(
+    mode: GuestMode,
     public_inputs: &[[F128; 2]],
     claims: &[DeferredBytecodeClaim],
     mut sums: Vec<Vec<F128>>,
 ) -> (SubHints, DeferredBytecodeClaim) {
-    let kbcv = bytecode_vars();
+    let kbcv = mode.bytecode_vars();
 
     // The count and each child's words are padded with zeros to whole rates, so the
     // guest's loop over the children finds every child starting the same way.
@@ -251,7 +252,7 @@ pub(super) fn aggregate_deferred_claims<P: Prover>(
     }
     // The rest: every row against the low challenges, zero outside the populated ones, and each claim's `eq` on
     // the rows, scaled by what its low rows left.
-    let (table, live) = (unified_guest().stacked_bytecode(), bytecode_rows());
+    let (table, live) = (mode.program().stacked_bytecode(), bytecode_rows(mode));
     let mut rows = vec![F128::ZERO; table.len() / BLOCK];
     let low_eq: Vec<_> = eq_table(&challenges).iter().map(to_scalar).collect();
     let dots = P::dot_rows(&table[live.start * BLOCK..live.end * BLOCK], &low_eq);

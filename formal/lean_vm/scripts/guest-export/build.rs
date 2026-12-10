@@ -81,6 +81,8 @@ fn widen_tuple_fields(l: &str) -> String {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(leanvm_guest_export)");
+    println!("cargo:rustc-cfg=leanvm_guest_export");
     println!("cargo:rerun-if-env-changed=LEANVM_DIR");
     println!("cargo:rerun-if-changed=build.rs");
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -123,6 +125,7 @@ fn main() {
             assert!(kept.len() < lines.len(), "{} has the `FORGE` hook under `#[cfg(test)]`", f.display());
             text = kept.iter().map(|l| format!("{l}\n")).collect();
         }
+        text = text.replace("../../../guests/", "../guests/");
         if *f == aggregation {
             std::fs::write(f, text).unwrap();
             continue;

@@ -197,11 +197,8 @@ fn merkle_hints(queries: &[usize], depth: &[usize], zeros: usize, openings: &[Ve
             hints.push(("merkle_slots", vec![count(run[0]), count(tie)]));
             let leaf: Vec<u64> = opening.leaf.iter().map(|word| word.0).collect();
             // Level 0's rows are K lanes, a cell each; deeper ones E words, two lanes a cell.
-            let row = if level == 0 {
-                leaf[zeros..].iter().map(|&x| F128::new(x, 0)).collect()
-            } else {
-                leaf.as_chunks().0.iter().map(|&[c0, c1]| F128::new(c0, c1)).collect()
-            };
+            let words = if level == 0 { &leaf[zeros..] } else { &leaf };
+            let row = merkle_leaf_cells(words, level == 0);
             hints.push(("merkle_leaf_rows", row));
             for sibling in &opening.siblings[..path_depth] {
                 hints.push(("merkle_children", hash_to_scalars::<F128>(sibling).to_vec()));
@@ -234,6 +231,20 @@ fn merkle_hints(queries: &[usize], depth: &[usize], zeros: usize, openings: &[Ve
         hints.push(("merkle_cap_active", active));
     }
     hints
+}
+
+/// Convert committed row words to guest cells.
+pub(super) fn merkle_leaf_cells(words: &[u64], base_field: bool) -> Vec<F128> {
+    if base_field {
+        words.iter().map(|&word| F128::new(word, 0)).collect()
+    } else {
+        words
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&[low, high]| F128::new(low, high))
+            .collect()
+    }
 }
 
 /// The guest's baked buffer caps, which `placeholder_map` compiles in and

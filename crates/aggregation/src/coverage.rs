@@ -2,7 +2,7 @@
 
 use super::error::AggregateError;
 use super::proof::AggregateProof;
-use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim};
+use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim};
 use std::collections::BTreeSet;
 
 /// The coverage slot each write in the guest's coverage walk targets, in walk
@@ -16,7 +16,9 @@ use std::collections::BTreeSet;
 /// | `[0, n_lean_xmss)` | the declared leanXMSS claims |
 /// | `[n_lean_xmss, X)` | leanXMSS duplicate slots |
 /// | `[X, X + n_lean_sphincs)` | the declared leanSPHINCS claims |
-/// | `[X + n_lean_sphincs, n_total)` | leanSPHINCS duplicate slots |
+/// | `[X + n_lean_sphincs, S)` | leanSPHINCS duplicate slots |
+/// | `[S, S + n_mldsa)` | the declared ML-DSA claims |
+/// | `[S + n_mldsa, n_total)` | ML-DSA duplicate slots |
 ///
 /// A claim the declared set holds takes its slot there, one it does not takes a
 /// fresh duplicate slot in the same region, so the walk hits every one of the
@@ -30,6 +32,7 @@ use std::collections::BTreeSet;
 pub(super) struct Coverage {
     pub(super) lean_xmss: Region<LeanXmssClaim>,
     pub(super) lean_sphincs: Region<LeanSphincsClaim>,
+    pub(super) mldsa: Region<MldsaClaim>,
 }
 
 /// One scheme's region of the coverage table.
@@ -110,6 +113,7 @@ fn take_slot<K: Ord + Clone>(claims: &[K], claimed: &mut [bool], duplicates: &mu
 pub(super) fn plan_coverage(
     raw_lean_xmss: &[LeanXmssClaim],
     raw_lean_sphincs: &[LeanSphincsClaim],
+    raw_mldsa: &[MldsaClaim],
     children: &[(AggregateClaims, AggregateProof)],
     declare: Option<&AggregateClaims>,
 ) -> Result<Coverage, AggregateError> {
@@ -123,6 +127,11 @@ pub(super) fn plan_coverage(
             raw_lean_sphincs,
             children.iter().map(|(claims, _)| claims.lean_sphincs.as_slice()),
             declare.map(|claims| claims.lean_sphincs.as_slice()),
+        )?,
+        mldsa: Region::plan(
+            raw_mldsa,
+            children.iter().map(|(claims, _)| claims.mldsa.as_slice()),
+            declare.map(|claims| claims.mldsa.as_slice()),
         )?,
     })
 }

@@ -273,6 +273,7 @@ fn statement(
                 .iter()
                 .map(|(key, message)| (key.0, *message)),
         ),
+        mldsa: Vec::new(),
         // These bindings neither make nor accept leanDA blob commitments.
         da_commitment: None,
     }

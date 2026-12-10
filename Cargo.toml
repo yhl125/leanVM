@@ -31,7 +31,7 @@ edition = "2024"
 
 [workspace.lints.rust]
 # `scripts/tier-rustc` sets it on the CPU tiers' copies.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(leanvm_tier)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(leanvm_tier)", "cfg(leanvm_guest_export)"] }
 
 # Numeric kernels legitimately index by loop variable and take many arguments.
 [workspace.lints.clippy]

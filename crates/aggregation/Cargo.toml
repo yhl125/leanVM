@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+mldsa_gkr.workspace = true
 isa.workspace = true
 verifier.workspace = true
 keccak256.workspace = true
@@ -29,4 +30,5 @@ tracing.workspace = true
 signers-cache = ["dep:rand"]
 
 [dev-dependencies]
+mldsa_test_fixtures.workspace = true
 rand.workspace = true

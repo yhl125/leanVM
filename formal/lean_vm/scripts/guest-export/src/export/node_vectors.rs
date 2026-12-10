@@ -64,7 +64,7 @@ fn bytes32(rng: &mut StdRng) -> [u8; 32] {
 
 pub fn file() -> File {
     let mut rng = StdRng::seed_from_u64(0x6c65_616e_766d);
-    let kbcv = bytecode_vars();
+    let kbcv = GuestMode::Stock.bytecode_vars();
 
     // Claims as raw keys: the root and parameter halves the lists hash.
     let xmss: Vec<([u8; 32], [u8; 32])> = (0..3).map(|_| (bytes32(&mut rng), bytes32(&mut rng))).collect();
@@ -96,9 +96,14 @@ pub fn file() -> File {
         bytecode_point: elements(&mut rng, kbcv),
         bytecode_value: element(&mut rng),
     };
-    let iv = fiat_shamir_iv_scalars();
-    let claims = AggregateClaims { lean_xmss: xmss_typed, lean_sphincs: sphincs_typed, da_commitment: Some(root) };
-    let statement = statement_digest(&claims, &defer);
+    let iv = GuestMode::Stock.iv();
+    let claims = AggregateClaims {
+        lean_xmss: xmss_typed,
+        lean_sphincs: sphincs_typed,
+        mldsa: Vec::new(),
+        da_commitment: Some(root),
+    };
+    let statement = digest_for(GuestMode::Stock, &claims, &defer);
 
     // Two children with true claims on the stacked bytecode: each one's public input and fresh claim.
     let subproofs: Vec<([F128; 2], DeferredBytecodeClaim)> = (0..2)
@@ -112,7 +117,7 @@ pub fn file() -> File {
         })
         .collect();
     let carried: Vec<DeferredBytecodeClaim> = (0..2)
-        .map(|_| DeferredBytecodeClaim::recompute(elements(&mut rng, kbcv)))
+        .map(|_| DeferredBytecodeClaim::evaluate(GuestMode::Stock, elements(&mut rng, kbcv)))
         .collect();
     // Each child's fresh claim, then its carried one: the batch's order, which its sums follow.
     let public_inputs: Vec<[F128; 2]> = subproofs.iter().map(|(public_input, _)| *public_input).collect();
@@ -123,8 +128,8 @@ pub fn file() -> File {
         .collect();
     let points: Vec<Vec<F128>> = claims.iter().map(|claim| claim.bytecode_point.clone()).collect();
     <StableProver as isa::Prover>::init();
-    let sums = bytecode_sums::<StableProver>(&points);
-    let (hints, batched) = aggregate_deferred_claims::<StableProver>(&public_inputs, &claims, sums);
+    let sums = bytecode_sums::<StableProver>(GuestMode::Stock, &points);
+    let (hints, batched) = aggregate_deferred_claims::<StableProver>(GuestMode::Stock, &public_inputs, &claims, sums);
     let hint = |name: &str| &hints.iter().find(|(n, _)| *n == name).unwrap().1;
     let msgs = hint("bc_sumcheck_msgs");
     let star = hint("bc_star_hint");

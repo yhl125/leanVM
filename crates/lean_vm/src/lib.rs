@@ -10,8 +10,11 @@
 
 use ::lean_sphincs::{LeanSphincsPublicKey, LeanSphincsSignature};
 use ::lean_xmss::{LeanXmssPublicKey, LeanXmssSignature};
-pub use aggregation::{AggregateError, AggregateProof, MAX_RECURSIONS, PROTOCOL_VERSION};
-pub use claims::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, OutputClaims};
+pub use aggregation::{
+    AggregateError, AggregateProof, EipDependency, MAX_RECURSIONS, MLDSA_EIP_SCHEME_ID, MLDSA_LEAF_RECORDS, MldsaBatch,
+    PROTOCOL_VERSION, claims_from_eip_dependencies, claims_to_eip_dependencies, mldsa_key_hash,
+};
+pub use claims::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim, OutputClaims};
 use isa::Prover;
 pub use verifier::{MAX_LOG_INV_RATE, MIN_LOG_INV_RATE};
 
@@ -64,6 +67,32 @@ pub fn aggregate(
 ) -> Result<(AggregateClaims, AggregateProof), AggregateError> {
     aggregation::aggregate::<P>(children, raw_lean_xmss, raw_lean_sphincs, blobs, output, log_inv_rate)
         .map(|(claims, proof, _)| (claims, proof))
+}
+
+/// Aggregate signature claims and child proofs in a tree that permits ML-DSA-44.
+///
+/// An ML-DSA leaf supplies a proof that its ordered records verify. Use the same guest
+/// and entry point for each child in the tree. Decode its
+/// proofs with [`AggregateProof::from_mldsa_bytes`] and verify against the expected claims.
+pub fn aggregate_mldsa(
+    children: &[(AggregateClaims, AggregateProof)],
+    raw_lean_xmss: Vec<(LeanXmssPublicKey, ::lean_xmss::Message, LeanXmssSignature)>,
+    raw_lean_sphincs: Vec<(LeanSphincsPublicKey, ::lean_sphincs::Message, LeanSphincsSignature)>,
+    raw_mldsa: Option<MldsaBatch<'_>>,
+    blobs: Option<&lean_da::BlobMatrix>,
+    output: OutputClaims,
+    log_inv_rate: usize,
+) -> Result<(AggregateClaims, AggregateProof), AggregateError> {
+    aggregation::aggregate_mldsa::<P>(
+        children,
+        raw_lean_xmss,
+        raw_lean_sphincs,
+        raw_mldsa,
+        blobs,
+        output,
+        log_inv_rate,
+    )
+    .map(|(claims, proof, _)| (claims, proof))
 }
 
 /// The leanXMSS signature scheme.

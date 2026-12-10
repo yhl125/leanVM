@@ -1,7 +1,7 @@
 #!/bin/sh
 # Complete a py-lean-pq source distribution built by `maturin sdist`:
 #
-# - guests/lean_ethereum.py: maturin packages each path dependency's crate directory, but the
+# - guests/: maturin packages each path dependency's crate directory, but the
 #   `aggregation` crate also compiles in the guest from the repository root.
 # - .cargo/config.toml, a copy of bindings/.cargo/config.toml: the portable x86_64 baseline with
 #   AVX2 and PCLMULQDQ, without which a wheel built from the sdist has neither and proves slowly.
@@ -25,7 +25,7 @@ tar -xzf "$sdist" -C "$work"
 test -f "$work/$name/PKG-INFO"
 test -f "$work/$name/crates/aggregation/src/guest.rs"
 mkdir -p "$work/$name/guests"
-cp "$repo_dir/guests/lean_ethereum.py" "$work/$name/guests/"
+cp -R "$repo_dir/guests/." "$work/$name/guests/"
 mkdir -p "$work/$name/.cargo"
 cp "$repo_dir/bindings/.cargo/config.toml" "$work/$name/.cargo/"
 for file in $(cd "$repo_dir" && find crates/experimental_tiers -name Cargo.toml); do

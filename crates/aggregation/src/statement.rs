@@ -2,8 +2,8 @@
 
 use super::cells::{cell_bytes, count, pack_16_bytes};
 use super::deferred::DeferredBytecodeClaim;
-use super::guest::fiat_shamir_iv_scalars;
-use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim};
+use super::guest::GuestMode;
+use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim};
 use fiat_shamir_prover::merkle::hash_to_scalars;
 use primitives::field::F128;
 
@@ -55,7 +55,11 @@ pub(super) fn lean_sphincs_claim_cells((pk, message): &LeanSphincsClaim) -> [F12
     claim_cells(&pk.to_bytes(), message)
 }
 
-/// The statement's fixed header, ahead of the deferred cells: the IV, the two
+pub(super) fn mldsa_claim_cells((key_hash, message): &MldsaClaim) -> [F128; 4] {
+    claim_cells(key_hash, message)
+}
+
+/// The stock statement's fixed header, ahead of the deferred cells: the IV, the two
 /// claim-list digests (leanXMSS then leanSPHINCS), and the DA digest ([`verifier::da::digest`]).
 /// Fed to the guest as `STMT_HEADER`, which pins where its deferred cells start;
 /// the header cells themselves are written out again there, and only the
@@ -78,12 +82,20 @@ fn cell_hash(cells: impl IntoIterator<Item = F128>) -> [F128; 2] {
 /// preimage from every other use of the hash here. The header cells, then the
 /// deferred cells, each hashed as its two lanes. Each claim list's digest binds its
 /// own length through the hash's padding, so the pair binds both lists whole.
-pub(super) fn statement_digest(claims: &AggregateClaims, defer: &DeferredBytecodeClaim) -> [F128; 2] {
-    let header: [[F128; 2]; STATEMENT_HEADER / 2] = [
-        fiat_shamir_iv_scalars(),
+pub(super) fn digest_for(mode: GuestMode, claims: &AggregateClaims, defer: &DeferredBytecodeClaim) -> [F128; 2] {
+    let header = [
+        mode.iv(),
         claim_list_digest(claims.lean_xmss.iter().map(lean_xmss_claim_cells)),
         claim_list_digest(claims.lean_sphincs.iter().map(lean_sphincs_claim_cells)),
-        hash_to_scalars(&verifier::da::digest(claims.da_commitment)),
     ];
-    cell_hash(header.into_iter().flatten().chain(defer.to_words()))
+    let mldsa = (mode == GuestMode::Mldsa).then(|| claim_list_digest(claims.mldsa.iter().map(mldsa_claim_cells)));
+    let blobs = hash_to_scalars(&verifier::da::digest(claims.da_commitment));
+    cell_hash(
+        header
+            .into_iter()
+            .chain(mldsa)
+            .chain([blobs])
+            .flatten()
+            .chain(defer.to_words()),
+    )
 }
