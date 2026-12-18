@@ -41,6 +41,10 @@ pub fn mu_at(s: F192) -> [F192; PACK] {
     })
 }
 
+pub fn dot(a: &[F192], b: &[F192]) -> F192 {
+    a.iter().zip(b).map(|(&x, &y)| x * y).sum()
+}
+
 /// The weights of the claim a layer leaves on the state before `chi`.
 ///
 /// The layer ends with `t[k] = sum_j eq[j] * T[j + k]` for `k` in `0..3`, which `beta` batches

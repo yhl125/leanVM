@@ -104,6 +104,13 @@ use primitives::multilinear::eq_table;
 use protocol::first_claim;
 use verifier::keccak::BITS;
 
+/// Building blocks for sparse circuits using the same polynomial representation as the Keccak prover.
+pub mod sparse {
+    pub use super::basis::{PolyEval, PowerBasis, add_mul, carry};
+    pub use super::power::{Element, PowerField, get, set};
+    pub use super::protocol::{Claim, dot, mu_at};
+    pub use super::prover::{DIGIT_BITS, DIGITS, PART, PART_WORDS, PAYLOAD_BITS, Part, Quad, digit};
+}
 mod basis;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
 mod clmul;

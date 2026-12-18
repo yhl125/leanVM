@@ -59,6 +59,7 @@ use verifier::{MAX_STACKED_CLAIMS, WhirConfig};
 mod basis;
 
 pub(crate) use basis::Terms;
+pub use basis::initial_basis;
 
 // ---------------------------------------------------------------------------
 // Claim types

@@ -55,7 +55,17 @@ impl MerkleBuilder {
     ///
     /// A tree of `CUT_FROM` leaves or more is cut, so its blocks must hold whole leaf groups.
     pub fn new(num_leaves: usize, row_words: usize, data_words: usize, leaf_words: usize) -> Self {
-        let cut = if num_leaves >= CUT_FROM { CUT } else { 0 };
+        // Keep one more level for sparse rows, bounding the extra digests to 8 MiB per tree.
+        let cut = if num_leaves < CUT_FROM {
+            0
+        } else if cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && num_leaves <= 1 << 21
+            && 3 * data_words <= 2 * leaf_words
+        {
+            CUT - 1
+        } else {
+            CUT
+        };
         Self::with_bytes(num_leaves, 8 * row_words, 8 * data_words, 8 * leaf_words, cut)
     }
 

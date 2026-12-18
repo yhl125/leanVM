@@ -207,22 +207,32 @@ impl LeafBlock {
         }
     }
 
-    /// The leaf of real row `z`, whose index column value `g^z` is `index`.
-    #[inline]
-    fn leaf(&self, z: usize, cols: &[&[F64]], index: F64) -> F192 {
-        // The α-weighted coordinate sum defers its reductions: each mixed
-        // product contributes its three raw limb products (3 PMULL, no
-        // reduction tail), one combined reduction per row at the end,
-        // bit-identical to summing reduced `mul_base` terms.
-        let mut acc = F192Unreduced::ZERO;
+    /// Amortize coordinate dispatch over adjacent rows, reducing once per row.
+    #[inline(always)]
+    fn leaves<const N: usize>(&self, z: usize, cols: &[&[F64]], index: F64) -> [F192; N] {
+        let mut acc = [F192Unreduced::ZERO; N];
         for &(source, c) in &self.terms {
-            acc ^= c.mul_base_unreduced(match source {
-                Source::Col(i) => cols[i][z],
-                Source::Prod(i, j) => cols[i][z] * cols[j][z],
-                Source::Index => index,
-            });
+            let load = |i: usize| cols[i][z..].first_chunk::<N>().unwrap();
+            let values = match source {
+                Source::Col(i) => *load(i),
+                Source::Prod(i, j) => {
+                    let (a, b) = (load(i), load(j));
+                    std::array::from_fn(|k| a[k] * b[k])
+                }
+                Source::Index => {
+                    let mut power = index;
+                    std::array::from_fn(|_| {
+                        let current = power;
+                        power = power.mul_by_g();
+                        current
+                    })
+                }
+            };
+            for (a, v) in acc.iter_mut().zip(values) {
+                *a ^= c.mul_base_unreduced(v);
+            }
         }
-        self.const_part + acc.reduce()
+        acc.map(|x| self.const_part + x.reduce())
     }
 
     /// The leaves of rows `z0..z0 + out.len()`, or with [`onto`](Self::onto) the previous
@@ -242,14 +252,24 @@ impl LeafBlock {
         #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "vpclmulqdq")))]
         let done = 0;
         let mut index = g_pow(z0 + done);
-        for (i, slot) in real_out.iter_mut().enumerate().skip(done) {
-            let leaf = self.leaf(z0 + i, cols, index);
-            // SAFETY: with `onto`, the slot holds the previous block's leaf, by the caller's contract.
+        let store = |slot: &mut MaybeUninit<F192>, leaf: F192| {
+            // SAFETY: with onto, the previous block initialized this row.
             slot.write(if self.onto {
                 (unsafe { slot.assume_init() }) + leaf
             } else {
                 leaf
             });
+        };
+        let (chunks, tail) = real_out[done..].as_chunks_mut::<4>();
+        for (i, chunk) in chunks.iter_mut().enumerate() {
+            let values = self.leaves::<4>(z0 + done + i * 4, cols, index);
+            for (slot, leaf) in chunk.iter_mut().zip(values) {
+                store(slot, leaf);
+                index = index.mul_by_g();
+            }
+        }
+        for (i, slot) in tail.iter_mut().enumerate() {
+            store(slot, self.leaves::<1>(z0 + done + chunks.len() * 4 + i, cols, index)[0]);
             index = index.mul_by_g();
         }
         // SAFETY: the lanes wrote the first `done` real rows, the loop the rest of them, and the fill the padding.
@@ -343,7 +363,11 @@ pub(crate) fn build_leaves(
     /// Rows staged at a time: one block's chunk stays in L1 while its products are formed.
     const CHUNK: usize = 1 << 11;
     /// Leaves per task, whatever the group's block count, so that tasks balance.
-    const TASK_LEAVES: usize = 1 << 15;
+    const TASK_LEAVES: usize = if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+        1 << 13
+    } else {
+        1 << 15
+    };
     /// Blocks below this height are left to a serial pass, being too small to own
     /// whole sixteen-tuples.
     const CHUNKED: usize = 4;

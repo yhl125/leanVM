@@ -165,7 +165,7 @@ pub struct Witness {
 
 /// Transpose a 64 by 64 bit matrix: bit `c` of row `r` becomes bit `r` of row `c`.
 #[inline]
-pub(crate) fn transpose64(a: &mut [u64; 64]) {
+pub fn transpose64(a: &mut [u64; 64]) {
     cfg_select! {
         all(
             target_arch = "x86_64",

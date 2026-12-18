@@ -45,14 +45,14 @@ cfg_select! {
 }
 
 /// Packs in a block position.
-pub(crate) const PACKS: usize = 32;
+pub const PACKS: usize = 32;
 /// Packs the bit-level rounds fold together: half a block.
 pub const GROUP: usize = 16;
 /// Variables indexing the packs of a group.
-pub(crate) const SKIP: usize = 4;
+pub const SKIP: usize = 4;
 /// Points of `{0, 1, infinity}^SKIP`, and those of them with a coordinate at infinity.
-pub(crate) const TERNARY: usize = 3usize.pow(SKIP as u32);
-pub(crate) const MIXED: usize = TERNARY - GROUP;
+pub const TERNARY: usize = 3usize.pow(SKIP as u32);
+pub const MIXED: usize = TERNARY - GROUP;
 /// The mixed points of a block position's two groups, rounded up to whole vectors.
 pub const SLOTS: usize = (2 * MIXED).next_multiple_of(8);
 
@@ -128,13 +128,21 @@ pub(crate) fn extend_group(v: &[u32; GROUP]) -> [u32; MIXED] {
 
 /// The ternary index of each output of [`extend_group`]: variable `k`'s point is its `k`-th
 /// digit, with infinity as 2.
-pub(crate) fn mixed_points() -> [usize; MIXED] {
+pub fn mixed_points() -> [usize; MIXED] {
     let index = |(c0, c1): (usize, usize), (c2, c3): (usize, usize)| c0 + 3 * c1 + 9 * c2 + 27 * c3;
     std::array::from_fn(|i| match i {
         0..20 => index(((i % 4) & 1, (i % 4) >> 1), HIGH[4 + i / 4]),
         20..56 => index(LOW_MIXED[(i - 20) % 4], HIGH[(i - 20) / 4]),
         _ => index((2, 2), HIGH[i - 56]),
     })
+}
+
+/// Extend already embedded packs using the available vector kernel.
+pub fn extend_simd(packs: &[u32; PACKS], out: &mut [u32; SLOTS]) {
+    cfg_select! {
+        all(target_arch = "aarch64", target_feature = "aes") => { neon::extend(packs, out) }
+        _ => { extend(packs, out) }
+    }
 }
 
 /// Both groups of a block position, at their [`slot`]s.
@@ -599,8 +607,12 @@ mod neon {
 
     #[inline(always)]
     pub fn embed_extend(words: &[u64; BLOCK_WORDS], out: &mut [u32; SLOTS]) {
+        extend(&embed(words), out);
+    }
+
+    #[inline(always)]
+    pub fn extend(e: &[u32; PACKS], out: &mut [u32; SLOTS]) {
         unsafe {
-            let e = embed(words);
             let v = |half: usize| -> [uint32x4_t; 4] {
                 std::array::from_fn(|k| vld1q_u32(e.as_ptr().add(16 * half + 4 * k)))
             };

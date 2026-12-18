@@ -116,7 +116,7 @@ pub struct E {
 }
 
 /// `x * value` in K.
-const fn times_x(value: u64) -> u64 {
+pub(crate) const fn times_x(value: u64) -> u64 {
     value << 1 ^ (0u64.wrapping_sub(value >> 63) & 0x1B)
 }
 
@@ -210,6 +210,16 @@ impl Mul for E {
 impl Mul<K> for E {
     type Output = Self;
     fn mul(self, rhs: K) -> Self {
+        self.scale(rhs, base_mul)
+    }
+}
+
+impl E {
+    pub(crate) fn times_x(self) -> Self {
+        self.scale(K(2), |word, _| times_x(word))
+    }
+
+    fn scale(self, rhs: K, base_mul: impl Fn(u64, u64) -> u64) -> Self {
         Self::new(
             base_mul(self.c0, rhs.0),
             base_mul(self.c1, rhs.0),

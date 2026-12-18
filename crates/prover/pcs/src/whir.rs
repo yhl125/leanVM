@@ -61,6 +61,13 @@ pub fn inner_product_base_ext(witness: &[F64], b: &[F192]) -> F192 {
 // Commit: F64 message -> interleaved RS codeword -> Merkle root
 // ===================================================================
 
+// The standard basis depends only on the domain dimension.
+fn standard_ntt(dim: usize) -> &'static AdditiveNttF64 {
+    use std::sync::OnceLock;
+    static TABLES: [OnceLock<AdditiveNttF64>; 64] = [const { OnceLock::new() }; 64];
+    TABLES[dim].get_or_init(|| AdditiveNttF64::standard(dim))
+}
+
 /// Public commitment for an `F64` message: the L0 Merkle root.
 #[derive(Clone, Debug)]
 pub struct Commitment {
@@ -71,7 +78,7 @@ pub struct Commitment {
 /// itself is not stored; the caller retains it for opening, and an opening of a
 /// codeword the encode did not keep recomputes the rows a query reads from it.
 pub struct ProverData {
-    ntt: AdditiveNttF64,
+    ntt: &'static AdditiveNttF64,
     codeword: Codeword,
     /// Words per codeword row: the committed lanes, with zero lanes in front up to the vector width.
     row_words: usize,
@@ -136,11 +143,15 @@ fn commit_keeping(message: &[F64], log_n: usize, log_inv_rate: usize, max_keep: 
     );
     let k_code = log_rows + log_inv_rate;
     let n_positions = 1usize << k_code;
-    let row_words = n_lanes.next_multiple_of(8).min(1usize << INITIAL_FOLDING_FACTOR);
+    let row_words = if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+        n_lanes
+    } else {
+        n_lanes.next_multiple_of(8).min(1usize << INITIAL_FOLDING_FACTOR)
+    };
 
     // Leaves are hashed as the encode finishes each block of rows.
     let tree = merkle::MerkleBuilder::new(n_positions, row_words, n_lanes, 1usize << INITIAL_FOLDING_FACTOR);
-    let ntt = AdditiveNttF64::standard(k_code);
+    let ntt = standard_ntt(k_code);
     let codeword =
         tracing::info_span!("NTT", kind = "base encode", log_domain = k_code, lanes = row_words).in_scope(|| {
             let on_rows = |row, rows: &[F64]| tree.absorb(row, rows);
@@ -172,7 +183,7 @@ fn commit_keeping(message: &[F64], log_n: usize, log_inv_rate: usize, max_keep: 
 ///
 /// A codeword kept before its deep layers has them finished on the rows a query opens.
 pub(crate) struct LigeroWitness {
-    ntt: AdditiveNttF64,
+    ntt: &'static AdditiveNttF64,
     codeword: Codeword,
     pub tree: merkle::CutTree,
     pub block_len: usize,
@@ -219,7 +230,7 @@ pub(crate) fn ligero_commit_ext(
     log_num_interleaved: usize,
     log_inv_rate: usize,
 ) -> LigeroWitness {
-    let ntt = AdditiveNttF64::standard(log_msg_cols + log_inv_rate);
+    let ntt = standard_ntt(log_msg_cols + log_inv_rate);
     let msg_cols = 1usize << log_msg_cols;
     let num_interleaved = 1usize << log_num_interleaved;
     let block_len = msg_cols << log_inv_rate;
@@ -532,7 +543,7 @@ pub(crate) fn fold_row(row: impl IntoIterator<Item = F192>, rs: &[F192]) -> F192
 
 /// The weight the opening starts from, as terms: the table `A`, one row of [`Terms::n_terms`] per lane, and the
 /// terms themselves, which project lanes onto them and lift a row of `A` over a lane.
-pub(crate) struct InitialBasis {
+pub struct InitialBasis {
     pub(crate) a: Vec<F192>,
     pub(crate) terms: Terms,
 }
@@ -644,7 +655,7 @@ fn fold_rounds(
 ///
 /// Scalars enter the shared transcript as they are transmitted. The caller has already bound the initial commitment
 /// and target.
-pub(crate) fn recursive_prover_with_prepared_basis(
+pub fn recursive_prover_with_prepared_basis(
     config: &WhirConfig,
     log_n: usize,
     witness: Vec<F64>,

@@ -37,8 +37,8 @@ pub use whir::{
 // What the prover and the aggregation's guest constants and witness read of the protocol.
 pub use bus::{N_TREES as N_BUS_TREES, n_xi_powers, xi_form_base, xi_offsets};
 pub use hash::Digest;
-pub use multilinear::{Placement, stack_offsets};
-pub use whir::{Subspace, WhirConfig, derive_config, subspace_roots};
+pub use multilinear::{Placement, eq_eval, stack_offsets};
+pub use whir::{Subspace, WhirConfig, derive_config, subspace_roots, verify_checked_whir};
 
 use bus::{ColumnClaim, table_sumcheck, verify_bus_balance};
 use field::powers;
@@ -48,10 +48,10 @@ use layout::{
     GLOBAL_COLUMN_BASES, KECCAK_INW, KECCAK_OUT, MEMORY_0, MEMORY_1, MEMORY_2, N_TABLES, OP_KECCAK, QKECCAK,
     build_layout,
 };
-use multilinear::{dot, eq_eval, eq_kernel, multilinear_eval};
-use ring_switch::ring_switch;
+use multilinear::{dot, eq_kernel, multilinear_eval};
+pub use ring_switch::ring_switch;
 use std::ops::Range;
-use transcript::Transcript;
+pub use transcript::{Transcript, sumcheck};
 use whir::verify_whir;
 
 /// Why a proof was rejected.
@@ -78,6 +78,7 @@ pub enum VerifierError {
     KeccakProduct,
     KeccakLayer,
     KeccakOpening,
+    KeccakInputOpening,
     AnnouncedHighLimb,
     PcsInverseRate,
     CommittedSize,
@@ -107,6 +108,7 @@ impl std::fmt::Display for VerifierError {
             Self::WhirNoTerminalLevel => "WHIR verification ended without a terminal level",
             Self::KeccakProduct => "Keccak product polynomial does not carry the claim",
             Self::KeccakLayer => "Keccak layer evaluations do not match the sumcheck",
+            Self::KeccakInputOpening => "inner Keccak input opening mismatch",
             Self::KeccakOpening => "Keccak opening ends on the wrong value",
             Self::AnnouncedHighLimb => "announced size has a nonzero high limb",
             Self::PcsInverseRate => "invalid PCS inverse rate",
@@ -394,6 +396,29 @@ fn walk(bytecode: &Bytecode, public_input: &[u8; 32], proof: &[u8], checked: boo
         keccak_scalars,
         read,
     })
+}
+
+/// Verify a two-segment reduction after the caller binds all 25 output lanes.
+pub fn verify_checked_keccak_lanes(
+    transcript: &mut Transcript,
+    shape: KeccakShape,
+    instance: &[E],
+    output: &[E],
+) -> Result<(Vec<E>, Vec<E>), VerifierError> {
+    require(transcript.checked() && shape.depth == 12, VerifierError::KeccakLayer)?;
+    require(
+        (11..=31).contains(&shape.log_steps) && instance.len() == shape.log_steps && output.len() == STATE_LANES,
+        VerifierError::AnnouncedTableSizes,
+    )?;
+    let lanes = eq_kernel(&transcript.samples(LANE_BITS));
+    let w = &lanes[..STATE_LANES];
+    verify_keccak(
+        transcript,
+        shape,
+        instance,
+        (&output_weights(w), dot(w, output)),
+        (&[], E::ZERO),
+    )
 }
 
 #[cfg(test)]
