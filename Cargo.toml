@@ -12,6 +12,8 @@ members = [
     "crates/lean_da",
     "crates/claims",
     "crates/aggregation",
+    "crates/mldsa_gkr",
+    "crates/mldsa_gkr/tests/fixtures",
     "crates/lean_vm",
     "crates/prover/*",
     "crates/dispatch",
@@ -35,6 +37,8 @@ needless_range_loop = "allow"
 too_many_arguments = "allow"
 
 [workspace.dependencies]
+mldsa_test_fixtures = { path = "crates/mldsa_gkr/tests/fixtures" }
+mldsa_gkr = { path = "crates/mldsa_gkr" }
 allocator = { path = "crates/allocator" }
 bench_harness = { path = "crates/bench_harness" }
 verifier = { path = "crates/verifier" }
