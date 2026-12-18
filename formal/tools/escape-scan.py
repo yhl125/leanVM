@@ -84,6 +84,8 @@ CODE_PATTERN = re.compile(START + r"(?:sorry|sorryAx|admit|admitGoal)\b|(?<![.«
 # build from its own quotations, but `DataLit.lean`'s literals, `sym_block`'s own term and the
 # modules that `Bridge.RustcIngest.Core` writes from the pinned assembly.
 ALLOWED = {
+    ("formal/Proofs/mldsa_gkr/MldsaGkr/Proof/Protocol/PriceTactics.lean", "evalTactic"):
+        "runs unfold on the head constant of the local price specification",
     ("formal/Proofs/lean_vm/LeanVM/KernelRfl.lean", "withOptions"):
         "`kernel_rfl` sets `Elab.async` to false, so that `mkAuxLemma` adds its lemma, checked by the "
         "kernel, before the tactic returns",
