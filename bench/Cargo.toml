@@ -21,6 +21,8 @@ lean_da.workspace = true
 zkdsl_compiler.workspace = true
 lean_xmss.workspace = true
 lean_sphincs.workspace = true
+mldsa_gkr.workspace = true
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"] }
 lean_vm_core.workspace = true
 dispatch = { workspace = true, features = ["cpu_tiers"] }
 allocator.workspace = true
@@ -30,4 +32,5 @@ tracing.workspace = true
 clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
+mldsa_test_fixtures.workspace = true
 keccak256.workspace = true
