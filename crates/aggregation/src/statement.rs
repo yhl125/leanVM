@@ -2,8 +2,8 @@
 
 use super::cells::{cell_bytes, count, low_limb, pack_16_bytes, word_bytes};
 use super::deferred::DeferredBytecodeClaim;
-use super::guest::fiat_shamir_iv_scalars;
-use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim};
+use super::guest::GuestMode;
+use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim};
 use fiat_shamir_prover::merkle::hash_to_scalars;
 use primitives::field::F192;
 
@@ -103,7 +103,18 @@ const _: () = {
     assert!(lx::DIGEST_INPUT_LEN == 124 && sp::DIGEST_INPUT_LEN == 120);
 };
 
-/// The statement's fixed header, ahead of the deferred cells: the IV, the two
+/// ML-DSA hashes the two unmodified words followed by a zero cell.
+pub(super) fn mldsa_claim_cells((key_hash, message): &MldsaClaim) -> [F192; CLAIM_CELLS] {
+    [
+        pack_16_bytes(&key_hash[..16]),
+        pack_16_bytes(&key_hash[16..]),
+        pack_16_bytes(&message[..16]),
+        pack_16_bytes(&message[16..]),
+        F192::ZERO,
+    ]
+}
+
+/// The stock statement's fixed header, ahead of the deferred cells: the IV, the two
 /// claim-list digests (leanXMSS then leanSPHINCS), and the DA digest ([`verifier::da::digest`]).
 /// Fed to the guest as `STMT_HEADER`, which pins where its deferred cells start;
 /// the header cells themselves are written out again there, and only the
@@ -118,23 +129,23 @@ fn cell_hash(cells: impl IntoIterator<Item = F192>) -> [F192; 2] {
 /// A node's public statement, hashed to the two words the VM publishes as its public input. The
 /// guest's `statement_digest` computes exactly this, both for itself and when it
 /// rebuilds a child's, which is what forces a whole tree onto one bytecode and
-/// each child's claims, bound by the two list digests, onto its parent's lists.
+/// each child's claims, bound by the per-scheme list digests, onto its parent's lists.
 ///
 /// Fixed-length preimage, so a plain hash, with no domain tag of its own: every
 /// field has a fixed width, and the header leads with the environment digest, which
 /// binds this bytecode and the proof system's version and so already separates the
-/// preimage from every other use of the hash here. The header cells, each a digest half
-/// hashed as its two lanes, then the deferred words, 24 bytes each ([`word_bytes`]).
-/// Each claim list's digest binds its own length through the hash's padding, so the pair
-/// binds both lists whole.
-pub(super) fn statement_digest(claims: &AggregateClaims, defer: &DeferredBytecodeClaim) -> [F192; 2] {
-    let header: [[F192; 2]; STATEMENT_HEADER / 2] = [
-        fiat_shamir_iv_scalars(),
+/// preimage from every other use of the hash here. The header cells, then the
+/// deferred words with all three limbs. Each claim list's digest binds its
+/// own length through the hash's padding, including the third list in ML-DSA mode.
+pub(super) fn digest_for(mode: GuestMode, claims: &AggregateClaims, defer: &DeferredBytecodeClaim) -> [F192; 2] {
+    let header = [
+        mode.iv(),
         claim_list_digest(claims.lean_xmss.iter().map(lean_xmss_claim_cells)),
         claim_list_digest(claims.lean_sphincs.iter().map(lean_sphincs_claim_cells)),
-        hash_to_scalars(&verifier::da::digest(claims.da_commitment)),
     ];
-    let mut preimage = cell_bytes(header.into_iter().flatten());
+    let mldsa = (mode == GuestMode::Mldsa).then(|| claim_list_digest(claims.mldsa.iter().map(mldsa_claim_cells)));
+    let blobs = hash_to_scalars(&verifier::da::digest(claims.da_commitment));
+    let mut preimage = cell_bytes(header.into_iter().chain(mldsa).chain([blobs]).flatten());
     preimage.extend(word_bytes(defer.to_words()));
     hash_to_scalars(&keccak256::hash(&preimage))
 }

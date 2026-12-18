@@ -184,12 +184,12 @@ fn export(
 
     let mut out = Out(format!("leanvm-guest-diff 5\ncase {name}"));
     out.tag("iv");
-    let iv = fiat_shamir_iv_scalars();
+    let iv = GuestMode::Stock.iv();
     out.bytes(&cell_bytes(iv));
     out.tag("log_memory");
     out.n(u64::from_le_bytes(node.proof[..8].try_into().unwrap()) as usize);
     out.tag("public_input");
-    out.es(&statement_digest(&claims, &node.defer));
+    out.es(&digest_for(GuestMode::Stock, &claims, &node.defer));
     out.tag("statement");
     out.statement(&claims, &node.defer);
 
@@ -199,7 +199,7 @@ fn export(
     for (child_claims, child) in &children {
         out.tag("child");
         out.statement(child_claims, &child.defer);
-        let pi = statement_digest(child_claims, &child.defer);
+        let pi = digest_for(GuestMode::Stock, child_claims, &child.defer);
         let summary =
             verifier::replay_unchecked(bytecode, &public_input_bytes(&pi), &child.proof).expect("the child replays");
         // The fresh claim's value, which the caller evaluates (`aggregate` off its batch's sums).
@@ -274,7 +274,7 @@ fn export(
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(format!("{name}.txt")), out.0).unwrap();
     if let Some(exec_dir) = std::env::var_os("LEANVM_GUEST_EXEC") {
-        let public_input = statement_digest(&claims, &node.defer);
+        let public_input = digest_for(GuestMode::Stock, &claims, &node.defer);
         export_execution(&std::path::Path::new(&exec_dir).join(name), &streams, public_input);
     }
     (claims, node)
@@ -295,14 +295,14 @@ fn forged(
     defer: DeferredBytecodeClaim,
     streams: Streams,
 ) -> (&'static str, AggregateClaims, AggregateProof) {
-    let public_input = statement_digest(&claims, &defer);
+    let public_input = digest_for(GuestMode::Stock, &claims, &defer);
     let scalars = public_input.map(|x| to_scalar(&x));
     let (proof, _) = TieredProver::prove(unified_guest(), &Hints(streams).witness(), scalars, LOG_INV_RATE)
         .expect("the forged leaf proves");
     let pi = public_input_bytes(&public_input);
     let verifies = verifier::verify_execution(unified_guest().bytecode(), &pi, &proof).is_ok();
     assert!(verifies, "{name}: the VM proof verifies");
-    let proof = AggregateProof { defer, proof };
+    let proof = AggregateProof { mode: GuestMode::Stock, defer, proof };
     assert!(!proof.verify(&claims), "{name}: verify rejects it");
     (name, claims, proof)
 }
@@ -478,6 +478,7 @@ fn refusals(
     let unread = (
         left.0.clone(),
         AggregateProof {
+            mode: GuestMode::Stock,
             defer: left.1.defer.clone(),
             proof: vec![],
         },
@@ -552,7 +553,7 @@ fn refusals(
     // The carried value changed: it is no longer the bytecode's at the carried point.
     let mut defer = left.1.defer.clone();
     defer.bytecode_value = defer.bytecode_value + F192::new(1, 0, 0);
-    let revalued = (left.0.clone(), AggregateProof { defer, proof: left.1.proof.clone() });
+    let revalued = (left.0.clone(), AggregateProof { mode: GuestMode::Stock, defer, proof: left.1.proof.clone() });
     refused(
         "child_value",
         &call(std::slice::from_ref(&revalued), &[], &[], None, None),
@@ -643,7 +644,7 @@ fn blob(seed: u64) -> Vec<lean_da::Blob> {
 /// Whether the proof samples a position twice at a level: the guest then opens it again, tied to the path before it
 /// at the same position (`pathTie`).
 fn repeats_a_position((claims, proof): &(AggregateClaims, AggregateProof)) -> bool {
-    let pi = statement_digest(claims, &proof.defer);
+    let pi = digest_for(GuestMode::Stock, claims, &proof.defer);
     let summary = verifier::replay_unchecked(unified_guest().bytecode(), &public_input_bytes(&pi), &proof.proof)
         .expect("the child replays");
     summary.read.openings.iter().any(|paths| {
@@ -673,6 +674,7 @@ fn cases() {
     let only = AggregateClaims {
         lean_xmss: left.0.lean_xmss[1..].to_vec(),
         lean_sphincs: left.0.lean_sphincs.clone(),
+        mldsa: Vec::new(),
         da_commitment: None,
     };
     export("only", vec![left.clone()], vec![], vec![], &[], Some(&only), false);

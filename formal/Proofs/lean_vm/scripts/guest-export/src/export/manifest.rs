@@ -27,7 +27,7 @@ pub fn opcode_counts(prog: &[Op]) -> [usize; 6] {
 
 pub fn file() -> File {
     let g = guest();
-    let iv = fiat_shamir_iv_scalars();
+    let iv = GuestMode::Stock.iv();
     assert!(iv.iter().all(|c| c.c2 == 0), "the IV is a digest's halves, top limbs zero");
     let counts = opcode_counts(&g.prog);
     let (ast, _) =

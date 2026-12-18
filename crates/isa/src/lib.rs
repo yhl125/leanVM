@@ -74,32 +74,49 @@ impl CompiledProgram {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Op {
-    Xor {
+// Keep the private build image's operand order in sync with the instruction set.
+macro_rules! define_ops {
+    ($($(#[$doc:meta])* $tag:literal => $op:ident { $($(#[$attr:meta])* $field:ident: $ty:ty,)* },)*) => {
+        #[derive(Clone, Copy, Debug)]
+        pub enum Op {
+            $($(#[$doc])* $op { $($(#[$attr])* $field: $ty,)* },)*
+        }
+
+        #[doc(hidden)]
+        #[macro_export]
+        macro_rules! op_fields {
+            ($emit:ident) => {
+                $emit!($crate::Op, $($tag => $op { $($field),* }),*);
+            };
+        }
+    };
+}
+
+define_ops! {
+    0 => Xor {
         a: u32,
         b: u32,
         c: u32,
     },
-    Mul {
+    1 => Mul {
         a: u32,
         b: u32,
         c: u32,
     },
-    Set {
+    2 => Set {
         o: u32,
         /// The immediate stored into `mem[fp·o]`. A full 192-bit machine word
         /// (`E`); K-valued constants (addresses, small ints) ride the
         /// low lane with `c1 = c2 = 0`.
         k: E,
     },
-    Deref {
+    3 => Deref {
         o1: u32,
         o2: u32,
         o3: u32,
         mode: DerefMode,
     },
-    Jump {
+    4 => Jump {
         oc: u32,
         od: u32,
         of: u32,
@@ -115,7 +132,7 @@ pub enum Op {
     /// `out_odd`, byte 8; under `two` its first two cells, 32 bytes; under `place = o` its first 20 bytes at byte `o`
     /// of the cells from `out`, two, or three when `o = 14`; the executor keeps the cells' other bytes, which the proof
     /// does not pin. The prover proves the relation by its Keccak reduction.
-    Keccak {
+    5 => Keccak {
         m: [u32; 4],
         tail: u32,
         b8: u32,

@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+mldsa_gkr.workspace = true
 isa.workspace = true
 verifier.workspace = true
 keccak256.workspace = true
@@ -31,4 +32,23 @@ tracing.workspace = true
 signers-cache = ["dep:rand"]
 
 [dev-dependencies]
+mldsa_test_fixtures.workspace = true
 rand.workspace = true
+
+[build-dependencies]
+mldsa_gkr.workspace = true
+isa.workspace = true
+verifier.workspace = true
+keccak256.workspace = true
+fiat_shamir_prover.workspace = true
+zkdsl_compiler.workspace = true
+claims.workspace = true
+lean_xmss.workspace = true
+lean_sphincs.workspace = true
+lean_da.workspace = true
+lean_vm_core.workspace = true
+dispatch.workspace = true
+pcs.workspace = true
+primitives.workspace = true
+rand = { workspace = true, optional = true }
+tracing.workspace = true
