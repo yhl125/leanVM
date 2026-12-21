@@ -1,0 +1,271 @@
+#[global_allocator]
+static ALLOCATOR: allocator::Jemalloc = allocator::Jemalloc;
+
+use aggregation::{
+    AggregateClaims, AggregateProof, MldsaBatch, OutputClaims, aggregate, aggregate_mldsa,
+    mldsa_guest, unified_guest,
+};
+use dispatch::TieredProver as P;
+use mldsa_gkr::Record;
+use serde_json::{Value, json};
+use std::error::Error;
+use std::fs::{self, File as Output};
+use std::io::{self, BufRead, Write};
+use std::path::Path;
+use std::time::Instant;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn read_rows<const WIDTH: usize>(wire: &[u8]) -> Result<&[[u8; WIDTH]]> {
+    let (rows, tail) = wire.as_chunks();
+    if rows.is_empty() || !tail.is_empty() {
+        return Err(format!("expected nonempty input in {WIDTH}-byte records").into());
+    }
+    Ok(rows)
+}
+
+fn write(path: impl AsRef<Path>, data: &[u8], sync: bool) -> Result<()> {
+    let mut file = Output::create(path)?;
+    file.write_all(data)?;
+    if sync {
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
+fn count_ns(since: Instant) -> u128 {
+    since.elapsed().as_nanos()
+}
+
+fn inner(args: &[String], budget: usize, sync: bool) -> Result<Value> {
+    let [action, input, path] = args else { return Err("expected prove|verify INPUT PROOF".into()); };
+    let wire = fs::read(input)?;
+    match action.as_str() {
+        "prove" => {
+            let rows = read_rows::<3764>(&wire)?;
+            let start = Instant::now();
+            let proof = mldsa_gkr::prove(rows, budget)?;
+            let total = count_ns(start);
+            write(path, &proof, sync)?;
+            Ok(json!({"n": rows.len(), "proof_bytes": proof.len(), "internal_ns": {"total": total}}))
+        }
+        "verify" => {
+            let rows = read_rows::<1376>(&wire)?.iter().map(|row| Record {
+                pk: &row[..1312], message: &row[1312..1344], context: &[], prefix: &row[1344..],
+            }).collect::<Vec<_>>();
+            let proof = fs::read(path)?;
+            let start = Instant::now();
+            mldsa_gkr::verify(&rows, &proof, budget)?;
+            Ok(json!({"verify_ns": count_ns(start), "n": rows.len()}))
+        }
+        _ => Err("unknown inner command".into()),
+    }
+}
+
+fn match_node(proof_base: &str, claims_base: &str, stock: bool) -> Result<(AggregateClaims, AggregateProof)> {
+    let wire = fs::read(format!("{proof_base}.proof"))?;
+    let proof = if stock { AggregateProof::from_bytes(&wire) } else { AggregateProof::from_mldsa_bytes(&wire) }
+        .ok_or("invalid outer proof encoding")?;
+    let claims = AggregateClaims::from_bytes(&fs::read(format!("{claims_base}.claims"))?)
+        .ok_or("invalid outer claims encoding")?;
+    Ok((claims, proof))
+}
+
+type Xmss = (lean_xmss::LeanXmssPublicKey, lean_xmss::Message, lean_xmss::LeanXmssSignature);
+type Sphincs = (lean_sphincs::LeanSphincsPublicKey, lean_sphincs::Message, lean_sphincs::LeanSphincsSignature);
+
+fn stock_leaf(kind: &str, path: &str, start: usize) -> Result<(Vec<Xmss>, Vec<Sphincs>)> {
+    let bytes = fs::read(path)?;
+    let end = start.checked_add(256).ok_or("stock record span")?;
+    match kind {
+        "paper-xmss" => {
+            let slice = read_rows::<{ 80 + lean_xmss::SIG_SIZE }>(&bytes)?.get(start..end).ok_or("XMSS record span")?;
+            let rows = slice.iter().map(|r| (
+                lean_xmss::LeanXmssPublicKey::from_bytes(r[..40].try_into().unwrap()),
+                r[40..80].try_into().unwrap(),
+                lean_xmss::LeanXmssSignature::from_bytes(r[80..].try_into().unwrap()),
+            )).collect();
+            Ok((rows, vec![]))
+        }
+        "paper-sphincs" => {
+            let slice = read_rows::<{ 80 + lean_sphincs::SIG_SIZE }>(&bytes)?.get(start..end).ok_or("SPHINCS record span")?;
+            let rows = slice.iter().map(|r| (
+                lean_sphincs::LeanSphincsPublicKey::from_bytes(r[..40].try_into().unwrap()),
+                r[40..80].try_into().unwrap(),
+                lean_sphincs::LeanSphincsSignature::from_bytes(r[80..].try_into().unwrap()),
+            )).collect();
+            Ok((vec![], rows))
+        }
+        _ => Err("unknown stock scheme".into()),
+    }
+}
+
+fn node(args: &[String], stock: bool, sync: bool) -> Result<Value> {
+    if let [action, proof_base, claims_base] = args && action == "verify" {
+        let (claims, proof) = match_node(proof_base, claims_base, stock)?;
+        let start = Instant::now();
+        if !proof.verify(&claims) {
+            return Err("checked aggregate verifier rejected".into());
+        }
+        return Ok(json!({"verify_ns": count_ns(start), "claim_count": claims.num_signature_claims()}));
+    }
+    let [action, base, rate, rest @ ..] = args else { return Err("expected leaf|paper-xmss|paper-sphincs|merge BASE RATE INPUTS".into()); };
+    let rate = rate.parse::<usize>()?;
+    let mut children = Vec::new();
+    let mut xmss = Vec::new();
+    let mut sphincs = Vec::new();
+    let records;
+    let inner_proof;
+    let batch = match (action.as_str(), rest) {
+        (_, [public, proof, stock_inputs @ ..]) if !stock && (action == "leaf" || action.starts_with("mixed")) => {
+            let mixed = action.starts_with("mixed");
+            if mixed != (stock_inputs.len() == 2) || (!mixed && !stock_inputs.is_empty()) {
+                return Err("mixed leaf requires XMSS and SPHINCS fixture files".into());
+            }
+            if mixed {
+                (xmss, _) = stock_leaf("paper-xmss", &stock_inputs[0], 0)?;
+                (_, sphincs) = stock_leaf("paper-sphincs", &stock_inputs[1], 0)?;
+                let count = match action.split_once('-') {
+                    None => 1,
+                    Some((_, n)) => n.parse::<usize>()?,
+                };
+                if !(1..=256).contains(&count) { return Err("invalid stock count".into()); }
+                xmss.truncate(count);
+                sphincs.truncate(count);
+            }
+            records = fs::read(public)?;
+            inner_proof = fs::read(proof)?;
+            Some(MldsaBatch { records: read_rows(&records)?, proof: &inner_proof })
+        }
+        ("paper-xmss" | "paper-sphincs", [path, start]) => {
+            (xmss, sphincs) = stock_leaf(action, path, start.parse()?)?;
+            None
+        }
+        ("merge", [left, right]) => {
+            children.extend([match_node(left, left, stock)?, match_node(right, right, stock)?]);
+            None
+        }
+        _ => return Err("invalid node arguments".into()),
+    };
+    let start = Instant::now();
+    let (claims, proof, stats) = if stock {
+        aggregate(&children, xmss, sphincs, None, OutputClaims::All, rate)?
+    } else {
+        aggregate_mldsa(&children, xmss, sphincs, batch, None, OutputClaims::All, rate)?
+    };
+    let total = count_ns(start);
+    let proof = proof.to_bytes();
+    write(format!("{base}.proof"), &proof, sync)?;
+    write(format!("{base}.claims"), &claims.to_bytes(), sync)?;
+    Ok(json!({"internal_ns": {"total": total}, "steps": stats.cycles, "log_inv_rate": rate, "table_heights": stats.table_heights, "proof_bytes": proof.len(), "claim_count": claims.num_signature_claims()}))
+}
+
+fn stock_inputs(args: &[String]) -> Result<Value> {
+    let [kind, coins, output] = args else { return Err("expected kind COINS OUTPUT".into()); };
+    let bytes = fs::read(coins)?;
+    let rows = read_rows::<72>(&bytes)?;
+    if rows.len() != 512 || !matches!(kind.as_str(), "xmss" | "sphincs") {
+        return Err("expected 512 XMSS or SPHINCS records".into());
+    }
+    let bottom = (3_000_000_000u32 >> 16) << 16;
+    let keys = if kind == "xmss" {
+        P::map_collect(32, |index| {
+            lean_xmss::LeanXmssExpandedSecretKey::pruned(rows[index][..32].try_into().unwrap(), bottom..=bottom + 240).unwrap()
+        })
+    } else { vec![] };
+    let results = P::map_collect(rows.len(), |index| {
+        let seed = rows[index][..32].try_into().unwrap();
+        let message = rows[index][32..].try_into().unwrap();
+        if kind == "xmss" {
+            let key = &keys[index % 32];
+            let pk = key.public_key();
+            let sig = lean_xmss::sign(key, &message, bottom + (index / 32 * 16) as u32);
+            lean_xmss::verify(&pk, &message, &sig).then(|| [&pk.to_bytes()[..], &message, &sig.to_bytes()].concat())
+        } else {
+            let pk = lean_sphincs::key_gen(seed);
+            let sig = lean_sphincs::sign(seed, &message);
+            lean_sphincs::verify(&pk, &message, &sig).then(|| [&pk.to_bytes()[..], &message, &sig.to_bytes()].concat())
+        }
+    });
+    let mut file = io::BufWriter::new(Output::create(output)?);
+    for (index, row) in results.into_iter().enumerate() {
+        file.write_all(&row.ok_or_else(|| format!("target {kind} verifier rejected record {index}"))?)?;
+    }
+    file.flush()?;
+    Ok(json!({"records": rows.len(), "scheme": kind, "verified": true}))
+}
+
+fn execute(mode: &str, args: &[String], budget: usize, sync: bool) -> Result<Value> {
+    match mode {
+        "inner" => inner(args, budget, sync),
+        "mldsa" | "stock" => node(args, mode == "stock", sync),
+        "inputs" => stock_inputs(args),
+        "lengths" => Ok(json!({"stock": unified_guest().code_len(), "extended": mldsa_guest().code_len(),
+                               "stock_slots": unified_guest().prog.len(), "extended_slots": mldsa_guest().prog.len()})),
+        _ => Err("unknown driver mode".into()),
+    }
+}
+
+fn verdict(result: Result<Value>, threads: usize) -> Value {
+    match result {
+        Ok(mut value) => {
+            value["accepted"] = json!(true);
+            value["threads"] = json!(threads);
+            value
+        }
+        Err(error) => json!({"accepted": false, "reason": error.to_string()}),
+    }
+}
+
+fn server(mode: &str, threads: usize) -> Result<()> {
+    if !matches!(mode, "inner" | "mldsa" | "stock") {
+        return Err("unknown server mode".into());
+    }
+    let setup = Instant::now();
+    P::init();
+    match mode {
+        "mldsa" => { mldsa_guest(); }
+        "stock" => { unified_guest(); }
+        _ => {}
+    }
+    println!("{}", json!({"ready": true, "setup_ns": count_ns(setup), "threads": threads}));
+    for line in io::stdin().lock().split(b'\n') {
+        let start = Instant::now();
+        let mut answer = verdict((|| {
+            let request: Value = serde_json::from_slice(&line?)?;
+            let args: Vec<String> = serde_json::from_value(request["args"].clone())?;
+            let budget: usize = serde_json::from_value(request["available_bytes"].clone())?;
+            execute(mode, &args, budget, true)
+        })(), threads);
+        answer["request_ns"] = json!(count_ns(start));
+        println!("{answer}");
+    }
+    Ok(())
+}
+
+fn run() -> Result<bool> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [mode, rest @ ..] = args.as_slice() else { return Err("expected driver mode".into()); };
+    let threads = std::env::var("LEANVM_THREADS").unwrap_or_else(|_| "1".into()).parse()?;
+    P::set_num_threads(threads);
+    if mode == "server" {
+        let [kind] = rest else { return Err("expected server mode".into()); };
+        server(kind, threads)?;
+        return Ok(true);
+    }
+    let budget = std::env::var("PAPER_AVAILABLE_BYTES").unwrap_or_else(|_| usize::MAX.to_string()).parse()?;
+    let answer = verdict(execute(mode, rest, budget, false), threads);
+    println!("{answer}");
+    Ok(answer["accepted"] == true)
+}
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(true) => std::process::ExitCode::SUCCESS,
+        Ok(false) => std::process::ExitCode::FAILURE,
+        Err(error) => {
+            println!("{}", json!({"accepted": false, "reason": error.to_string()}));
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

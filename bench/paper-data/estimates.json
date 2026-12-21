@@ -1,0 +1,476 @@
+{
+  "execution_cap": 134217728,
+  "scope": "Models of verifier arithmetic and hashing only. Neither a proving time nor a lower bound. No integrated guest was measured.",
+  "pricing": "For each operation, use the smallest observed maximum among base-revision kernels checking that result. Each maximum includes kernel internals and subtracts the case-zero I/O frame from the largest gross count over 65 cases.",
+  "excluded": "I/O harness, proof parsing, allocation, buffer copies, general addressing, external control flow and initial transform-table construction.",
+  "models": [
+    {
+      "name": "Zhang and Zhang",
+      "input": "1,024 ML-DSA-44 signatures",
+      "components": [
+        {
+          "operation": "fp_add",
+          "kernel": "fp_add",
+          "count": 26334425,
+          "maximum": 1910,
+          "steps": 50298751750
+        },
+        {
+          "operation": "fp_sub",
+          "kernel": "fp_sub",
+          "count": 5127383,
+          "maximum": 1910,
+          "steps": 9793301530
+        },
+        {
+          "operation": "fp_wide",
+          "kernel": "limb_fp_wide",
+          "count": 7426412,
+          "maximum": 2813,
+          "steps": 20890496956
+        },
+        {
+          "operation": "fp_inverse",
+          "kernel": "limb_fp_inverse",
+          "count": 69,
+          "maximum": 3499,
+          "steps": 241431
+        },
+        {
+          "operation": "fp_signed64",
+          "kernel": "fp_signed64",
+          "count": 18905,
+          "maximum": 1083,
+          "steps": 20474115
+        },
+        {
+          "operation": "fp_signed128",
+          "kernel": "fp_signed128",
+          "count": 34816,
+          "maximum": 2171,
+          "steps": 75585536
+        },
+        {
+          "operation": "fp_product",
+          "kernel": "limb_fp_product",
+          "count": 5660902,
+          "maximum": 3494,
+          "steps": 19779191588
+        },
+        {
+          "operation": "fp_reduce128",
+          "kernel": "limb_fp_reduce128",
+          "count": 185024,
+          "maximum": 2137,
+          "steps": 395396288
+        },
+        {
+          "operation": "ring_fp_add",
+          "kernel": "fp_add",
+          "count": 130837,
+          "maximum": 1910,
+          "steps": 249898670
+        },
+        {
+          "operation": "ring_fp_sub",
+          "kernel": "fp_sub",
+          "count": 105352,
+          "maximum": 1910,
+          "steps": 201222320
+        },
+        {
+          "operation": "ring_fp_inverse",
+          "kernel": "limb_fp_inverse",
+          "count": 1,
+          "maximum": 3499,
+          "steps": 3499
+        },
+        {
+          "operation": "ring_fp_product",
+          "kernel": "limb_fp_product",
+          "count": 151070,
+          "maximum": 3494,
+          "steps": 527838580
+        },
+        {
+          "operation": "fp_wide_combine",
+          "kernel": "fp_wide_combine",
+          "count": 1856603,
+          "maximum": 3915,
+          "steps": 7268600745
+        },
+        {
+          "operation": "fp_acc_add128",
+          "kernel": "fp_acc_add128",
+          "count": 7426412,
+          "maximum": 2043,
+          "steps": 15172159716
+        },
+        {
+          "operation": "fp2_is_zero",
+          "kernel": "fp2_is_zero",
+          "count": 61,
+          "maximum": 7,
+          "steps": 427
+        },
+        {
+          "operation": "ghash_mul",
+          "kernel": "ghash_mul",
+          "count": 7300253,
+          "maximum": 2940,
+          "steps": 21462743820
+        },
+        {
+          "operation": "ghash_add",
+          "kernel": "ghash_add",
+          "count": 16558885,
+          "maximum": 1,
+          "steps": 16558885
+        },
+        {
+          "operation": "ghash_x_inv",
+          "kernel": "ghash_x_inv",
+          "count": 53383,
+          "maximum": 765,
+          "steps": 40837995
+        },
+        {
+          "operation": "keccak_byte_state",
+          "kernel": "keccak_byte_state",
+          "count": 873643,
+          "maximum": 9990,
+          "steps": 8727693570
+        },
+        {
+          "operation": "sponge_xor_octet",
+          "kernel": "sponge_xor_octet",
+          "count": 39019275,
+          "maximum": 1,
+          "steps": 39019275
+        },
+        {
+          "operation": "blake3_cv",
+          "kernel": "blake3_cv",
+          "count": 9081,
+          "maximum": 97615,
+          "steps": 886441815
+        },
+        {
+          "operation": "blake3_xof",
+          "kernel": "blake3_xof",
+          "count": 373,
+          "maximum": 97879,
+          "steps": 36508867
+        },
+        {
+          "operation": "blake2b",
+          "kernel": "blake2b",
+          "count": 14425,
+          "maximum": 334915,
+          "steps": 4831148875
+        },
+        {
+          "operation": "q_inverse_butterfly",
+          "kernel": "q_inverse_butterfly",
+          "count": 16777216,
+          "maximum": 24034,
+          "steps": 403223609344
+        },
+        {
+          "operation": "q_inverse_scale",
+          "kernel": "q_inverse_scale",
+          "count": 4194304,
+          "maximum": 24167,
+          "steps": 101363744768
+        },
+        {
+          "operation": "public_weight",
+          "kernel": "public_weight",
+          "count": 2560,
+          "maximum": 2424,
+          "steps": 6205440
+        },
+        {
+          "operation": "public_bias22",
+          "kernel": "public_bias22",
+          "count": 4194304,
+          "maximum": 636,
+          "steps": 2667577344
+        },
+        {
+          "operation": "public_finish22",
+          "kernel": "public_finish22",
+          "count": 32768,
+          "maximum": 2959,
+          "steps": 96960512
+        },
+        {
+          "operation": "public_mulacc32",
+          "kernel": "public_mulacc32",
+          "count": 20971520,
+          "maximum": 7690,
+          "steps": 161270988800
+        },
+        {
+          "operation": "public_bias16",
+          "kernel": "public_bias16",
+          "count": 1048576,
+          "maximum": 636,
+          "steps": 666894336
+        },
+        {
+          "operation": "public_finish16",
+          "kernel": "public_finish16",
+          "count": 2048,
+          "maximum": 2953,
+          "steps": 6047744
+        },
+        {
+          "operation": "crt_field_in",
+          "kernel": "crt_field_in",
+          "count": 196608,
+          "maximum": 17429,
+          "steps": 3426680832
+        },
+        {
+          "operation": "crt_digit_in",
+          "kernel": "crt_digit_in",
+          "count": 65536,
+          "maximum": 5299,
+          "steps": 347275264
+        },
+        {
+          "operation": "crt_dot6",
+          "kernel": "crt_dot6",
+          "count": 24192,
+          "maximum": 76450,
+          "steps": 1849478400
+        },
+        {
+          "operation": "crt_dot2",
+          "kernel": "crt_dot2",
+          "count": 1152,
+          "maximum": 45854,
+          "steps": 52823808
+        },
+        {
+          "operation": "crt_mac",
+          "kernel": "crt_mac",
+          "count": 49152,
+          "maximum": 38205,
+          "steps": 1877852160
+        },
+        {
+          "operation": "crt_reconstruct",
+          "kernel": "crt_reconstruct",
+          "count": 384,
+          "maximum": 121898,
+          "steps": 46808832
+        },
+        {
+          "operation": "crt_forward",
+          "kernel": "crt_forward",
+          "count": 917504,
+          "maximum": 16719,
+          "steps": 15339749376
+        },
+        {
+          "operation": "crt_inverse",
+          "kernel": "crt_inverse",
+          "count": 5376,
+          "maximum": 16781,
+          "steps": 90214656
+        },
+        {
+          "operation": "crt_scale",
+          "kernel": "crt_scale",
+          "count": 262144,
+          "maximum": 15015,
+          "steps": 3936092160
+        },
+        {
+          "operation": "crt_inverse_out",
+          "kernel": "crt_inverse_out",
+          "count": 1536,
+          "maximum": 15557,
+          "steps": 23895552
+        }
+      ]
+    },
+    {
+      "name": "Dovetail",
+      "input": "One accepted V1 proof for 1,024 distinct keys, ML-DSA-44, four-byte messages encoding the index in little-endian order.",
+      "additional_exclusions": "Public input decoding, fixed setup construction and validation, transform-table validation, SHA-256 manifest, seed, PRG and projection expansion outside the counted calls, integer range and work predicates, extension additions and subtractions modulo q, convolution sums, terminal dot reductions, slot roots, unpacking, representation changes outside kernels, vector paths bypassing counters, guest wiring, adapter checks and recursive proving.",
+      "components": [
+        {
+          "operation": "crt_digit_in",
+          "kernel": "crt_digit_in",
+          "count": 65536,
+          "maximum": 5299,
+          "steps": 347275264
+        },
+        {
+          "operation": "crt_dot2",
+          "kernel": "crt_dot2",
+          "count": 4096,
+          "maximum": 45854,
+          "steps": 187817984
+        },
+        {
+          "operation": "crt_dot6",
+          "kernel": "crt_dot6",
+          "count": 86016,
+          "maximum": 76450,
+          "steps": 6575923200
+        },
+        {
+          "operation": "crt_field_in",
+          "kernel": "crt_field_in",
+          "count": 524288,
+          "maximum": 17429,
+          "steps": 9137815552
+        },
+        {
+          "operation": "crt_forward",
+          "kernel": "crt_forward",
+          "count": 1769472,
+          "maximum": 16719,
+          "steps": 29583802368
+        },
+        {
+          "operation": "crt_inverse",
+          "kernel": "crt_inverse",
+          "count": 6144,
+          "maximum": 16781,
+          "steps": 103102464
+        },
+        {
+          "operation": "crt_inverse_out",
+          "kernel": "crt_inverse_out",
+          "count": 2048,
+          "maximum": 15557,
+          "steps": 31860736
+        },
+        {
+          "operation": "crt_reconstruct",
+          "kernel": "crt_reconstruct",
+          "count": 512,
+          "maximum": 121898,
+          "steps": 62411776
+        },
+        {
+          "operation": "crt_scale",
+          "kernel": "crt_scale",
+          "count": 589824,
+          "maximum": 15015,
+          "steps": 8856207360
+        },
+        {
+          "operation": "fp_acc_add128",
+          "kernel": "fp_acc_add128",
+          "count": 15219872,
+          "maximum": 2043,
+          "steps": 31094198496
+        },
+        {
+          "operation": "fp_add",
+          "kernel": "fp_add",
+          "count": 4548640,
+          "maximum": 1910,
+          "steps": 8687902400
+        },
+        {
+          "operation": "fp_signed64",
+          "kernel": "fp_signed64",
+          "count": 20811,
+          "maximum": 1083,
+          "steps": 22538313
+        },
+        {
+          "operation": "fp_sub",
+          "kernel": "fp_sub",
+          "count": 213586,
+          "maximum": 1910,
+          "steps": 407949260
+        },
+        {
+          "operation": "fp_wide_combine",
+          "kernel": "fp_wide_combine",
+          "count": 3804968,
+          "maximum": 3915,
+          "steps": 14896449720
+        },
+        {
+          "operation": "ghash_add",
+          "kernel": "ghash_add",
+          "count": 374802,
+          "maximum": 1,
+          "steps": 374802
+        },
+        {
+          "operation": "ghash_mul",
+          "kernel": "ghash_mul",
+          "count": 258969,
+          "maximum": 2940,
+          "steps": 761368860
+        },
+        {
+          "operation": "keccak_byte_state",
+          "kernel": "keccak_byte_state",
+          "count": 97708,
+          "maximum": 9990,
+          "steps": 976102920
+        },
+        {
+          "operation": "limb_fp_inverse",
+          "kernel": "limb_fp_inverse",
+          "count": 12,
+          "maximum": 3499,
+          "steps": 41988
+        },
+        {
+          "operation": "limb_fp_product",
+          "kernel": "limb_fp_product",
+          "count": 3766675,
+          "maximum": 3494,
+          "steps": 13160762450
+        },
+        {
+          "operation": "limb_fp_reduce128",
+          "kernel": "limb_fp_reduce128",
+          "count": 727004,
+          "maximum": 2137,
+          "steps": 1553607548
+        },
+        {
+          "operation": "limb_fp_wide",
+          "kernel": "limb_fp_wide",
+          "count": 15219872,
+          "maximum": 2813,
+          "steps": 42813499936
+        },
+        {
+          "operation": "public_mulacc32",
+          "kernel": "public_mulacc32",
+          "count": 34603008,
+          "maximum": 7690,
+          "steps": 266097131520
+        },
+        {
+          "operation": "qproduct",
+          "kernel": "qproduct",
+          "count": 1173149,
+          "maximum": 691,
+          "steps": 810645959
+        },
+        {
+          "operation": "sponge_xor_octet",
+          "kernel": "sponge_xor_octet",
+          "count": 2083650,
+          "maximum": 1,
+          "steps": 2083650
+        }
+      ]
+    }
+  ]
+}

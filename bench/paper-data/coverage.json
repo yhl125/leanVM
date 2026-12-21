@@ -1,0 +1,349 @@
+{
+  "builds": {
+    "conformance": "d86a979658b736c06ba680d3a5975222b246875e2a1cf757df198d69bf8faca4",
+    "boundary": "3bca9f10f33386d7d86e696e41e0cb12c23e1ad5f87dcd114d3162a720a8a367",
+    "fixed": {
+      "native_executable_sha256": "ce2680495ff8184d963c8a836c045d316d23cfc58f2db100751abe57964e2de5",
+      "lean_executable_sha256": "f98f4b87173c45da2dd82e053b95fb85e25864c9753cbfddd265259ba9bbf444"
+    },
+    "executable": {
+      "pair_native": "01865c41375ccb5ad3fc7998e18ca2dfdcbfc930f8dd2cd8b197ff7b4e4dea19",
+      "mldsa-replay": "9075f74a6d00da68242676928cf6532713b71a811c3f41b6d0ea8b90712d3b77"
+    },
+    "stacks": "c2f8dc1277e2bfe7fd292452b3e119483deff5f386dcdc7df9fe89f038c8e564"
+  },
+  "physical": {
+    "n": 15,
+    "P": 16,
+    "batch_sha256": "84a5cae8a3d6fed01fd58757f59dc5a758533adda5ac9dd471572b27721fba85"
+  },
+  "stacks": [
+    {
+      "n": 1,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 15,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 16,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 17,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 32,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 64,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 128,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 129,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 256,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 512,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 1000,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 1024,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 2048,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 4095,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 4096,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    },
+    {
+      "n": 8192,
+      "outcomes": [
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted",
+        "accepted"
+      ]
+    }
+  ],
+  "proofs": {
+    "1024": {
+      "input_sha256": "c9195c7270c03f88e40a87d651420111af90dae92b037ec6b446435ec0625e10",
+      "observed": "accept"
+    },
+    "128": {
+      "input_sha256": "6cee4cf986a3fc29c0aa2a0a1cdb52f1671d3cc6565c5990a30b7e173f277167",
+      "observed": "accept"
+    },
+    "16": {
+      "input_sha256": "7c1be442552c9725cd45f307d3b23544ed90c04683212a0fbe8f93e6de75ee4c",
+      "observed": "accept"
+    },
+    "2048": {
+      "input_sha256": "4571772c233af2e882b3631cf1b5178e79b8258ae3df374637adc4b60d96e149",
+      "observed": "accept"
+    },
+    "256": {
+      "input_sha256": "f0e6f12611b511a68c43f313742beea7ee0bcd704b07668b921310b320e29ac3",
+      "observed": "accept"
+    },
+    "32": {
+      "input_sha256": "54c47e67e4eb8a6a280d1b933795b8987fbf77f0d4e2c6b4a236e7175896c328",
+      "observed": "accept"
+    },
+    "4096": {
+      "input_sha256": "ac52cb8aa2e0a05dc418e702451e02b04c333f78aca094f00bf1820b38047c2f",
+      "observed": "accept"
+    },
+    "512": {
+      "input_sha256": "ef0bb3c11a7e4c0918db5b93dd781715a34d6f052ebdc7ad18eb8f7be0d0262e",
+      "observed": "accept"
+    },
+    "64": {
+      "input_sha256": "55939cf7d0a79e08accf5c3c7117ca10bc7c2624319156a6ed1894157d4589f0",
+      "observed": "accept"
+    }
+  },
+  "refusal": {
+    "expected": "resource refusal",
+    "observed": "resource refusal",
+    "reason": "resource limit: insufficient memory for the prover working set"
+  },
+  "accepted": [
+    {
+      "batch": "leaf-1",
+      "inputs": "58a95127fcaaa5d124fad0f8e856460e9777afe8b1ff83a52becefedab97cbc4",
+      "stages": {
+        "inner_prove": "accepted",
+        "inner_verify": "accepted",
+        "leaf_prove": "accepted",
+        "leaf_verify": "accepted"
+      }
+    },
+    {
+      "batch": "leaf-2",
+      "inputs": "5be1d9ed0fdade5daa678ca6974551452bac34aefbe4816c41849d6d6c70dcb7",
+      "stages": {
+        "inner_prove": "accepted",
+        "inner_verify": "accepted",
+        "leaf_prove": "accepted",
+        "leaf_verify": "accepted"
+      }
+    },
+    {
+      "batch": "leaf-3",
+      "inputs": "1f9b149666fba2b72f3b4b90cabaf80579660938bd3a861d11f0ff5c90c42f18",
+      "stages": {
+        "inner_prove": "accepted",
+        "inner_verify": "accepted",
+        "leaf_prove": "accepted",
+        "leaf_verify": "accepted"
+      }
+    }
+  ],
+  "samples": [
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "inner_prove",
+      "message": "invalid record: z norm"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "inner_prove",
+      "message": "invalid record: challenge digest"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "inner_prove",
+      "message": "invalid record: hint order"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "inner_prove",
+      "message": "invalid record: hint padding"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "inner_prove",
+      "message": "invalid record: hint endpoint"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "prover_input",
+      "message": "position 512: public key length 1311, expected 1312"
+    },
+    {
+      "expected": "no accepted inner proof",
+      "observed": "refused",
+      "terminal_step": "prover_input",
+      "message": "position 512: signature length 2419, expected 2420"
+    }
+  ]
+}
