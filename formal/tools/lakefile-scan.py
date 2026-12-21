@@ -147,7 +147,7 @@ PREFIXES = {
     "Proofs/fast": ("Fast",),
     "Proofs/common": ("Common",),
     "Proofs/lean_vm": ("LeanVM", "LeanVMTests"),
-    "Proofs/mldsa_gkr": ("MldsaGkr", "MLDSA", "Gadget", "Replay"),
+    "Proofs/mldsa_gkr": ("MldsaGkr", "MLDSA", "Gadget"),
     "Proofs/elf": ("Elf", "RustcIngest"),
     "Proofs/lean_sig_asm": ("Native", "NativeRustc", "NativeRustcArm", "NativeRustcX64", "SphincsAsm",
                             "SphincsAsmWitness", "XmssAsm", "XmssAsmWitness"),

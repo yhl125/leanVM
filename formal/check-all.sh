@@ -320,6 +320,59 @@ mldsa_gkr() {
     MldsaGkr.Extraction.innerExtractRpm \
     MldsaGkr.Extraction.innerExtractRpm_public \
     MldsaGkr.Extraction.innerExtractRpm_public_all \
+    MldsaGkr.Profiles.certified \
+    MldsaGkr.Profiles.stock \
+    MldsaGkr.Verifier.Sets.count65 \
+    MldsaGkr.Verifier.Sets.count87 \
+    MldsaGkr.Verifier.Sets.reject65 \
+    MldsaGkr.Verifier.Sets.reject87 \
+    MldsaGkr.Verifier.Sets.program_off_tag \
+    MldsaGkr.Verifier.Sets.program_rows \
+    MldsaGkr.Verifier.Sets.fixed_reject \
+    MldsaGkr.Verifier.Sets.fixed_table_program \
+    MldsaGkr.Extraction.SetsFull.Scheduled.program_eq_executable \
+    MldsaGkr.Extraction.SetsFull.Scheduled.rom_accept_off_guard \
+    MldsaGkr.Extraction.SetsFull.Scheduled.rpm_accept_off_guard \
+    MldsaGkr.relation_fips_every_n_set \
+    MldsaGkr.Soundness.SetsFull.interactive_sound_every_n \
+    MldsaGkr.Soundness.SetsFull.group_discount_every_n \
+    MldsaGkr.Soundness.SetsFull.sharp_margin_every_n \
+    MldsaGkr.Soundness.SetsFull.rom_full_log_every_n \
+    MldsaGkr.Soundness.SetsFull.signatures \
+    MldsaGkr.Verifier.Sets.deployed_relation_fips_every_n \
+    MldsaGkr.Verifier.Sets.deployed_sharp_margin_every_n \
+    MldsaGkr.Soundness.SetsFull.deployed_interactive_sound_every_n \
+    MldsaGkr.Soundness.SetsFull.deployed_group_discount_every_n \
+    MldsaGkr.Soundness.SetsFull.deployed_rom_full_log_every_n \
+    MldsaGkr.Extraction.SetsFull.Scheduled.innerExtractRpm_det \
+    MldsaGkr.Extraction.SetsFull.Scheduled.innerExtractRpm \
+    MldsaGkr.Extraction.SetsFull.Scheduled.innerExtractRpm_public \
+    MldsaGkr.Extraction.SetsFull.Scheduled.innerExtractRpm_public_all \
+    MldsaGkr.Extraction.SetsFull.innerExtractRpm_det \
+    MldsaGkr.Extraction.SetsFull.innerExtractRpm \
+    MldsaGkr.Extraction.SetsFull.innerExtractRpm_public \
+    MldsaGkr.Extraction.SetsFull.innerExtractRpm_public_all \
+    MldsaGkr.LeafFamily.Sets.partition \
+    MldsaGkr.LeafFamily.Sets.guest_padding \
+    MldsaGkr.LeafFamily.Sets.tag_padding_iff \
+    MldsaGkr.LeafFamily.Sets.selected_once \
+    MldsaGkr.LeafFamily.Sets.selection_window \
+    MldsaGkr.Security128.Sets.Contract.conditional \
+    MldsaGkr.Security128.SetsInner.margin128 \
+    MldsaGkr.Security128.SetsInner.floor_bits \
+    MldsaGkr.Security128.SetsInner.execution_fees \
+    MldsaGkr.Security128.SetsFinal.inner_off \
+    MldsaGkr.Security128.SetsFinal.inner_all \
+    MldsaGkr.Security128.SetsFinal.three_games \
+    MldsaGkr.Security128.SetsFinal.combined \
+    MldsaGkr.Security128.SetsFinal.direct_leaf \
+    MldsaGkr.Security128.SetsFinal.Fixed.full_log \
+    MldsaGkr.Security128.SetsFinal.Fixed.rom \
+    MldsaGkr.Security128.SetsFinal.Fixed.rpm_det \
+    MldsaGkr.Security128.SetsFinal.Fixed.rpm \
+    MldsaGkr.Security128.SetsFinal.Fixed.rpm_public \
+    MldsaGkr.Security128.SetsFinal.Fixed.public_all \
+    MldsaGkr.Security128.SetsFinal.pure_rom \
     MldsaGkr.LeafFamily.intervals_cover \
     MldsaGkr.LeafFamily.padding_indicator \
     MldsaGkr.LeafFamily.tag_selects \

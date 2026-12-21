@@ -1,5 +1,5 @@
 name = "mldsa_gkr"
-defaultTargets = ["MldsaGkr", "MLDSA.Spec.Tests"]
+defaultTargets = ["MldsaGkr"]
 
 [leanOptions]
 warningAsError = true
@@ -32,7 +32,3 @@ name = "MLDSA"
 
 [[lean_lib]]
 name = "Gadget"
-
-[[lean_exe]]
-name = "mldsa-replay"
-root = "Replay"

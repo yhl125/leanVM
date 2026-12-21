@@ -51,6 +51,12 @@ def ExpandA (ρ : Bytes) : Matrix :=
   Vector.ofFn fun r => Vector.ofFn fun s =>
     coefficientsFromSamples (RejNTTPoly (ρ ++ IntegerToBytes s.val 1 ++ IntegerToBytes r.val 1))
 
+/-- FIPS 204 Algorithm 32, lines 1–7, represented in R_q via §2.5 Equation (2.1).
+    The column byte precedes the row byte in the seed. -/
+def Params.ExpandA (p : Params) (ρ : Bytes) : p.Matrix :=
+  Vector.ofFn fun r => Vector.ofFn fun s =>
+    coefficientsFromSamples (RejNTTPoly (ρ ++ IntegerToBytes s.val 1 ++ IntegerToBytes r.val 1))
+
 /-- FIPS 204 Algorithm 29, lines 7–10: sample until j≤i, retaining XOF position. -/
 def sampleIndex (s : ShakeStream) (i : Nat) : Nat × ShakeStream :=
   let (j, s) := s.next
@@ -69,5 +75,21 @@ def SampleInBall (ρ : Bytes) : IntPoly := Id.run do
     c := c.set! i c[j]!
     c := c.set! j (if bits[i+τ-n]! then -1 else 1)
   return c
+
+/-- FIPS 204 Algorithm 29, lines 1–14; signs use the low bits first. -/
+def Params.SampleInBall (p : Params) (ρ : Bytes) : IntPoly := Id.run do
+  let (signs, initial) := (shakeInit 136 (BytesToBits ρ)).squeeze 8
+  let bits := BytesToBits signs
+  let mut s := initial
+  let mut c : IntPoly := Vector.replicate n 0
+  for i in [n-p.τ:n] do
+    let (j, next) := sampleIndex s i
+    s := next
+    c := c.set! i c[j]!
+    c := c.set! j (if bits[i+p.τ-n]! then -1 else 1)
+  return c
+
+theorem ExpandA_eq_p44 : ExpandA = p44.ExpandA := rfl
+theorem SampleInBall_eq_p44 : SampleInBall = p44.SampleInBall := rfl
 
 end MLDSA.Spec
