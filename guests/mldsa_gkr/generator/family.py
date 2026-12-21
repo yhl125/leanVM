@@ -10,12 +10,12 @@ def add(terms):
     return " + ".join(terms) or "0"
 
 
-def family(g, i):
+def family(g, i, names=FAMILIES):
     s = g.rows[0]
     k, start, terminal, layers, split, _ = s.families[i]
     width = layers[0].width
     b = (width-1).bit_length()
-    lines = [f"def gkr_{FAMILIES[i]}(stream, draws, pg, cfg):", f"    start = draws * {g(lambda r: r.families[i][1])}",
+    lines = [f"def gkr_{names[i]}(stream, draws, pg, cfg):", f"    start = draws * {g(lambda r: r.families[i][1])}",
              "    mu = gkr_basis(start, 4)", "    pack = start * GEN ** 4",
              f"    a = gkr_basis(start * pg * GEN ** {k-s.p}, {b})", "    claim = 0",
              f"    for j in unroll(0, {width}):", "        claim += a[GEN ** j]",

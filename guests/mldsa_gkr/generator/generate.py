@@ -62,17 +62,21 @@ def level0_lanes(schedule, depth):
     # words in whole lanes of 2^columns words), and the leaf's words, one a lane.
     columns, _, folds, *_ = schedule["profiles"][depth - schedule["min_depth"]][0]
     assert columns + folds == schedule["stack_base"] + depth
-    words = (STACK_BITS + 63) // 64 << depth
+    words = schedule.get("words", (STACK_BITS + 63) // 64) << depth
     return (words + (1 << columns) - 1) >> columns, 1 << folds
 
 
 def opening_constants(profile, schedule, depth):
     # A level-0 leaf image is leaf_words - lanes zeros, then the transmitted row (`transcript.rs`,
     # `merkle`). The guest bakes the zeros in: 21 of 64 words at every depth of the schedule.
+    if "opening" in schedule:
+        lanes = schedule["opening"]["live_lanes"]
+    else:
+        lanes = 43
     for every in range(schedule["min_depth"], schedule["max_depth"] + 1):
-        assert level0_lanes(schedule, every) == (43, 64)
+        assert level0_lanes(schedule, every) == (lanes, 64)
     lanes, leaf_words = level0_lanes(schedule, depth)
-    assert leaf_words - lanes == 21
+    assert leaf_words - lanes == schedule.get("opening", {}).get("zero_lanes", 21)
     columns = [row[0] for row in profile]
     rates = [row[1] for row in profile]
     folds = [row[2] for row in profile]
@@ -89,7 +93,7 @@ def opening_constants(profile, schedule, depth):
     terminal = columns[-1]
     roots, root_inverses = subspace_tables(max(columns))
     values = {
-        "LIG_N_LOG_SIZES": 21,
+        "LIG_N_LOG_SIZES": len(schedule["profiles"]),
         "QUERY_WINDOWS_CAP": max(d * (1 + (h-c)//WINDOW)
                                  for d,h,c in zip(per_draw, path_heights, caps)),
         "LIG_N_RATES": 1,
@@ -131,7 +135,8 @@ def opening_constants(profile, schedule, depth):
 def opening_tables(schedule):
     rows = [opening_constants(profile, schedule, depth)
             for depth, profile in enumerate(schedule["profiles"], 4)]
-    assert (schedule["min_depth"], schedule["max_depth"], len(rows)) == (4, 24, 21)
+    last = 23 if "opening" in schedule else 24
+    assert (schedule["min_depth"], schedule["max_depth"], len(rows)) == (4, last, last - 3)
     width = max(r["LIG_MAX_LEVELS"] for r in rows)
     assert width == 9
     values = {}
@@ -328,7 +333,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path,
                         help="write every output here (default: guests/mldsa_gkr, and crates/aggregation/src for leaf_profile.rs)")
+    parser.add_argument("--sets", type=Path, metavar="INCIDENCE", help="emit both sibling profiles using the native route exports")
     args = parser.parse_args()
+    if args.sets is not None:
+        from sets.emit import generate_sets
+        return generate_sets(args.sets, args.output or PROFILE.parent / "set_profiles")
     if args.output is None:
         generate()
     else:

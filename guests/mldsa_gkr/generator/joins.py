@@ -48,8 +48,7 @@ class Form:
         groups, outside = (x, a) if len(x) <= len(y) else (y, b)
         return self.add(self.mul(outside[k], self.add(v)) for k, v in groups.items())
 
-    def select(self, a, b):
-        t = circuits()[2]
+    def select(self, a, b, t):
         fw = t["directions"]["forward"]
         slots = fw["slot_order_index"]
         assert len(slots) == 1024 and max(slots) == 254 and t["predecessor_width"] == len(b)
@@ -68,7 +67,7 @@ class Form:
         return self.add(sums)
 
 
-def contraction(tag, net, depth):
+def contraction(tag, net, depth, forward=None):
     gates = net["layers"][depth - 1]
     selector = tag == "bf" and depth == 5
     width = len(net["layers"][depth-2]) if depth > 1 else sum(w for _, w in net["inputs"])
@@ -85,7 +84,7 @@ def contraction(tag, net, depth):
                 rows[j].append(f.mul(factor, a[i]))
         weights = [f.add(row) for row in rows]
         if selector:
-            value = f.select(weights, f.basis("right", len(net["layers"][2])))
+            value = f.select(weights, f.basis("right", len(net["layers"][2])), forward or circuits()[2])
         else:
             f.lines.append(f"    out = HeapBuf({width})")
             f.lines.extend(f"    out[GEN ** {j}] = {v}" for j, v in enumerate(weights))

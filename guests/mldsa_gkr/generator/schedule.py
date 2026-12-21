@@ -20,33 +20,39 @@ class Layer:
 
 
 class ScalarSchedule:
-    def __init__(self, p, profile):
+    def __init__(self, p, profile, layout=None, widths_by_family=None):
+        layout = layout or {}
+        base = layout.get("base", 16)
+        row_log = layout.get("row_log_max", 14)
+        steps = p + layout.get("keccak", {}).get("slots", 128).bit_length() - 1
         self.p = p
         self.cursor = self.count = self.pending = 0
         self.pre = self.events = []
         self.send(6)
-        self.out_of_domain = self.draw(16+p)
+        self.out_of_domain = self.draw(base+p)
         self.out_of_domain_value = self.send(1)
         self.beta = self.draw(1)
         self.roots = self.send(6)
         self.trees = []
-        for rho in RHO:
+        for rho in layout.get("product_logs", RHO):
             self.trees.append((self.cursor, self.count))
             for j in range(rho+p):
                 self.rounds(j+1, 2)
-        self.row_tau = self.draw(15+p)
-        self.row_round, self.row_r = self.rounds(14+p, 4)
-        self.columns = self.send(615)
-        self.inst = self.draw(p+7)
+        self.row_tau = self.draw(row_log+1+p)
+        self.row_round, self.row_r = self.rounds(row_log+p, 4)
+        self.columns = self.send(layout.get("row_openings", 615))
+        self.inst = self.draw(steps)
         self.out = self.cursor
-        self.cursor += 25 + 1 + 12*(47+2*(p+4)+33+3) + 2*(p+13) + 64
+        self.cursor += 25 + 1 + 12*(47+2*(steps-3)+33+3) + 2*(steps+6) + 64
         self.keccak_end = self.cursor
         self.pending = 4  # the last four slices feed the first lattice challenge
         self.families = []
-        for family, log_n in enumerate(p+k for k in (13,12,10,10)):
+        for family, log_n in enumerate(p+k for k in layout.get("family_logs", (13,12,10,10))):
             self.events = []
-            net = circuits()[int(family == 3)]
-            widths = [len(layer) for layer in net["layers"]]
+            if widths_by_family:
+                widths = widths_by_family["pointwise" if family == 3 else "butterfly"]
+            else:
+                widths = [len(layer) for layer in circuits()[int(family == 3)]["layers"]]
             bits = log_n + (widths[-1]-1).bit_length()
             start = self.draw(bits)
             terminal = self.send(1)
@@ -67,7 +73,7 @@ class ScalarSchedule:
             self.families.append((log_n, start, terminal, layers, split, self.events))
         self.post = self.events = []
         self.lin_tau = self.draw(21+p)
-        self.lin_round, self.lin_r = self.rounds(22+p, 2)
+        self.lin_round, self.lin_r = self.rounds(base+6+p, 2)
         self.slices_a = self.send(64)
         self.map_a = self.draw(16)
         self.map_b = self.draw(16)
@@ -125,7 +131,7 @@ class Descriptors:
         return self.column(tuple(getattr(s, key) if isinstance(key, str) else key(s) for s in self.rows))
 
     def column(self, values):
-        assert len(values) == 21
+        assert len(values) == len(self.rows)
         if len(set(values)) == 1:
             return f"GEN ** {values[0]}"
         for col, i in self.columns.items():
