@@ -74,10 +74,10 @@ impl DeferredBytecodeClaim {
 fn bytecode_rows(mode: GuestMode) -> Range<usize> {
     use std::sync::OnceLock;
     static STOCK_ROWS: OnceLock<Range<usize>> = OnceLock::new();
-    static MLDSA_ROWS: OnceLock<Range<usize>> = OnceLock::new();
+    static COMMON_ROWS: OnceLock<Range<usize>> = OnceLock::new();
     let slot = match mode {
+        GuestMode::Common => &COMMON_ROWS,
         GuestMode::Stock => &STOCK_ROWS,
-        GuestMode::Mldsa => &MLDSA_ROWS,
     };
     slot.get_or_init(|| {
         let rows = mode.program().stacked_bytecode().as_chunks::<BLOCK>().0;

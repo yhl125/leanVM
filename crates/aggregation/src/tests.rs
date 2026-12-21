@@ -1795,7 +1795,8 @@ fn aggregate_two_to_one() {
     let signers = get_signers(SMALL_LEAF_SIZE + big);
     let left = prove(&[], &signers[..SMALL_LEAF_SIZE], &[]);
     let right = prove(&[], &signers[SMALL_LEAF_SIZE - 3..], &[]);
-    let cover = super::coverage::plan_coverage(&[], &[], &[], &[left.clone(), right.clone()], None).unwrap();
+    let children = [&left, &right].map(|(c, p)| (super::statement::Lists::Stock(c), p));
+    let cover = super::coverage::plan_coverage(&[], &[], [&[]; 3], &children, None).unwrap();
     assert!(
         !cover.lean_xmss.children[1].is_sorted_by(|a, b| a < b),
         "the right list takes the repeated-slot walk"
@@ -3099,7 +3100,7 @@ fn aggregate_three_levels() {
 /// where both take a fast path.
 #[test]
 fn bytecode_values_are_the_bytecode_evaluation() {
-    for mode in [GuestMode::Stock, GuestMode::Mldsa] {
+    for mode in [GuestMode::Stock, GuestMode::Common] {
         let mut rng = StdRng::seed_from_u64(11);
         let limbs = (0..mode.bytecode_vars()).map(|_| rand::Rng::random::<(u64, u64)>(&mut rng));
         let points = [
@@ -3208,38 +3209,9 @@ fn malformed_raw_signatures_are_errors() {
 }
 
 #[test]
-fn mldsa_guest_identity() {
-    let program = super::mldsa_guest();
-    assert_eq!((program.code_len() + 1).next_power_of_two(), program.prog.len());
-    assert_eq!(program.stacked_bytecode().len(), 16 * program.prog.len());
-    let iv = super::mldsa_guest()
-        .bytecode()
-        .fiat_shamir_iv()
-        .map(|b| format!("{b:02x}"))
-        .concat();
-    assert_eq!(
-        (PROTOCOL_VERSION, iv.as_str()),
-        (11, "f88bc3c9c89702e50bdff1bb55619f61ff6ff64d8181e506ddff566ad2955d59"),
-        "review the ML-DSA guest image and invalidate old receipts"
-    );
-}
-
-#[test]
 fn stock_guest_source_is_the_upstream_file() {
     let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../guests/lean_ethereum.py")).unwrap();
     assert_eq!(super::guest::GUEST_SOURCE, file);
-}
-
-#[test]
-fn mldsa_guest_source_has_no_stock_main() {
-    let (source, stock) = (super::guest::mldsa_source(), super::guest::stock_main());
-    assert!(!source.contains("inner_transposes"));
-    assert!(stock.starts_with("def main():\n") && !source.contains(stock));
-    assert_eq!(
-        source.matches("\ndef main():\n").count(),
-        1,
-        "one entry: recursion.py's"
-    );
 }
 
 #[test]
@@ -3259,97 +3231,48 @@ fn mldsa_claim_cells_match_the_list_preimage() {
 
 #[cfg(not(leanvm_guest_export))]
 #[test]
-fn mldsa_guest_checks_claim_padding_and_wiring() {
-    TieredProver::init();
-    let rows = vec![*mldsa_gkr::PADDING_RECORD; 1024];
-    let records: Vec<_> = rows.iter().map(|row| row[..1376].try_into().unwrap()).collect();
-    let proof = mldsa_gkr::prove(&rows, usize::MAX).unwrap();
-    for (case, stream, cell, delta) in [
-        ("fifth-low", "claims", 4, F192::ONE),
-        ("fifth-high", "claims", 4, F192::new(0, 1, 0)),
-        ("duplicate-fifth-low", "dup_claims", 4, F192::ONE),
-        ("duplicate-fifth-high", "dup_claims", 4, F192::new(0, 1, 0)),
-        // The circuit wiring is now fixed in the image. Change its first forward terminal at depth ten.
-        ("guest-wiring", "inner_stream", 4628, F192::ONE),
-    ] {
-        FORGE.with(|hook| *hook.borrow_mut() = Some(Box::new(move |h| h.entry_mut(stream, 0)[cell] += delta)));
-        let batch = MldsaBatch {
-            records: &records,
-            proof: &proof,
-        };
-        let result = aggregate_mldsa(
-            &[],
-            vec![],
-            vec![],
-            Some(batch),
-            None,
-            OutputClaims::All,
-            MIN_LOG_INV_RATE,
-        );
-        let reason = refusal(result.map(|(claims, proof, _)| (claims, proof)), case);
-        mldsa_test_fixtures::assert_verdict(case, "reject", "reject", &reason, "ML-DSA guest");
-    }
+fn common_guest_identity() {
+    let program = common_guest();
+    let rebuilt = compile_source(&super::guest::common_source(), 21);
+    assert_eq!((program.code_len(), program.prog.len()), (1_335_340, 1 << 21));
+    assert!(super::image::encode(program) == super::image::encode(&rebuilt));
+    let iv = program.bytecode().fiat_shamir_iv().map(|b| format!("{b:02x}")).concat();
+    assert_eq!(
+        (PROTOCOL_VERSION, iv.as_str()),
+        (11, "c4e082515893bdc2b5e4dc1fda91baffe348580b9d57292bef7e981d9ed5f958")
+    );
 }
 
 #[cfg(not(leanvm_guest_export))]
 #[test]
-fn mldsa_ordered_count() {
+fn common_lane_checks() {
     TieredProver::init();
-    let rows = vec![*mldsa_gkr::PADDING_RECORD; 18];
-    let records: Vec<[u8; 1376]> = rows.iter().map(|r| r[..1376].try_into().unwrap()).collect();
+    let rows = [*mldsa_gkr::PADDING_RECORD; 2];
     let proof = mldsa_gkr::prove(&rows, usize::MAX).unwrap();
-    let node = |n| {
-        let batch = MldsaBatch {
-            records: &records[..n],
+    let records = rows.each_ref().map(|r| &r[..mldsa_gkr::RECORD_BYTES]);
+    let run = || {
+        let batch = CommonBatch {
+            set: multiset::Set::Dsa44,
+            records: &records,
             proof: &proof,
+            available_bytes: usize::MAX,
         };
-        aggregate_mldsa(
-            &[],
-            vec![],
-            vec![],
-            Some(batch),
-            None,
-            OutputClaims::All,
-            MIN_LOG_INV_RATE,
-        )
-        .map(|(claims, proof, _)| (claims, proof))
+        aggregate_common(&[], vec![], vec![], Some(batch), None, None, MIN_LOG_INV_RATE)
     };
-    // All records equal the padding record. Every positive prefix declares the same singleton.
-    let (claims, aggregate_proof) = node(18).unwrap();
-    assert_eq!(claims.mldsa.len(), 1);
-    assert!(aggregate_proof.verify(&claims));
-    for (case, n) in [("empty-direct", 0), ("same-depth-short", 17), ("other-depth", 16)] {
-        let reason = node(n).unwrap_err();
-        assert!(matches!(reason, AggregateError::InvalidInput(_)));
-        println!("direct-check\t{case}\treject\treject\tinput\t{reason}");
-    }
-    for (case, edit) in [
-        (
-            "raw-count",
-            Box::new(|h: &mut Hints| h.entry_mut("meta", 0)[10] = count(17)) as Forgery,
-        ),
-        (
-            "inner-count",
-            Box::new(|h| h.entry_mut("inner_stream", 0)[0] = F192::new(17, 0, 0)),
-        ),
-        (
-            "inner-depth",
-            Box::new(|h| h.entry_mut("inner_stream", 0)[1] = F192::new(4, 0, 0)),
-        ),
-        (
-            "inner-rate",
-            Box::new(|h| h.entry_mut("inner_stream", 0)[2] = F192::new(2, 0, 0)),
-        ),
-        (
-            "dummy-real",
-            Box::new(|h| {
-                h.entry_mut("meta", 0)[10] = count(17);
-                h.entry_mut("inner_stream", 0)[0] = F192::new(17, 0, 0);
-            }),
-        ),
+    let (claims, common, _) = run().unwrap();
+    assert!(common.verify(&claims));
+    assert_eq!(claims.legacy.mldsa.len(), 1);
+    for (case, key, row, word, value) in [
+        ("two-direct-schemes", "meta", 0, 13, count(1)),
+        ("wrong-lane-mark", "mldsa_raw_index", 0, 0, count(2)),
+        ("repeated-writer", "mldsa_raw_index", 1, 0, count(0)),
+        ("declared-padding-low", "claims", 0, 4, F192::ONE),
+        ("declared-padding-high", "claims", 0, 4, F192::new(0, 1, 0)),
+        ("extra-padding-low", "dup_claims", 0, 4, F192::ONE),
+        ("extra-padding-high", "dup_claims", 0, 4, F192::new(0, 1, 0)),
     ] {
-        FORGE.with(|hook| *hook.borrow_mut() = Some(edit));
-        let reason = refusal(node(18), case);
-        println!("direct-check\t{case}\treject\treject\tguest\t{reason}");
+        FORGE.with(|hook| *hook.borrow_mut() = Some(Box::new(move |h| h.entry_mut(key, row)[word] = value)));
+        let reason = refusal(run().map(|(c, p, _)| (c.legacy, p.0)), case);
+        mldsa_test_fixtures::assert_verdict(case, "reject", "reject", &reason, "common guest");
     }
 }

@@ -4,7 +4,8 @@
 
 use crate::mldsa;
 use aggregation::{
-    AggregateClaims, AggregateProof, MldsaBatch, OutputClaims, aggregate, aggregate_mldsa, signers_cache,
+    AggregateClaims, AggregateProof, CommonProof, OutputClaims, aggregate, aggregate_common, multiset::LocalClaims,
+    signers_cache,
 };
 use bench_harness::{Plan, Timing};
 use isa::{Program, Stats, pretty_f64, pretty_integer};
@@ -45,7 +46,7 @@ fn lean_sphincs_signers(from: usize, to: usize) -> Vec<RawLeanSphincs> {
 }
 
 /// Report the shape and cost of one aggregation node.
-fn report(label: &str, stats: &Stats, sig: &AggregateProof, prove_time: &Timing, program: &Program) {
+fn report(label: &str, stats: &Stats, proof_bytes: usize, prove_time: &Timing, program: &Program) {
     println!("{label}");
     println!(
         "  cycles (VM steps)           : {} = {}",
@@ -56,7 +57,7 @@ fn report(label: &str, stats: &Stats, sig: &AggregateProof, prove_time: &Timing,
         "    details                   : {}",
         crate::report::details(stats, program.code_len())
     );
-    crate::report::print_proof_size(sig.to_bytes().len());
+    crate::report::print_proof_size(proof_bytes);
     // The whole `aggregate` call, not just `cpu::prove`: for a node that also
     // covers replaying each child and batching the deferred claims, which are
     // real per-node costs. `--tracing` breaks it down.
@@ -85,35 +86,40 @@ fn describe(xmss: usize, sphincs: usize, mldsa: usize) -> String {
 
 fn guest(mldsa: usize) -> &'static Program {
     if mldsa > 0 {
-        aggregation::mldsa_guest()
+        aggregation::common_guest()
     } else {
         aggregation::unified_guest()
     }
 }
 
-fn prove_node(
-    use_mldsa: bool,
-    children: &[(AggregateClaims, AggregateProof)],
-    xmss: Vec<RawLeanXmss>,
-    sphincs: Vec<RawLeanSphincs>,
-    batch: Option<MldsaBatch<'_>>,
-    blobs: Option<&lean_da::BlobMatrix>,
-    rate: usize,
-) -> Result<(AggregateClaims, AggregateProof, Stats), aggregation::AggregateError> {
-    if use_mldsa {
-        aggregate_mldsa(children, xmss, sphincs, batch, blobs, OutputClaims::All, rate)
-    } else {
-        aggregate(children, xmss, sphincs, blobs, OutputClaims::All, rate)
-    }
-}
-
-fn verify(plan: Plan, sig: &AggregateProof, claims: &AggregateClaims, message: &str) -> Timing {
-    Plan::new(plan.repeat, 0)
-        .measure_quiet(|last| {
+/// Verify the warmup and every measured proof. Keep verification out of proving time.
+fn measure<C, P>(
+    plan: Plan,
+    mut prove: impl FnMut() -> (C, P, Stats, Vec<u8>),
+    inner: Option<&mldsa::Inputs>,
+    verify: impl Fn(&P, &C) -> bool,
+    encode: impl Fn(&P) -> Vec<u8>,
+) -> (C, Stats, usize, Timing, Timing) {
+    let (((claims, proof, stats, _), _), prove_time) = plan.warm_then_measure_checked(
+        |last| {
             let _quiet = (!last).then(bench_harness::suppress_tracing);
-            assert!(sig.verify(claims), "{message}");
-        })
-        .1
+            (prove(), last)
+        },
+        |((claims, proof, _, bytes), last)| {
+            let _quiet = bench_harness::suppress_tracing();
+            if let Some(inputs) = inner {
+                inputs.verify(bytes);
+            }
+            if !last {
+                assert!(verify(proof, claims), "discarded aggregate verifies");
+            }
+        },
+    );
+    let (_, verify_time) = Plan::new(plan.repeat, 0).measure_quiet(|last| {
+        let _quiet = (!last).then(bench_harness::suppress_tracing);
+        assert!(verify(&proof, &claims), "aggregate verifies");
+    });
+    (claims, stats, encode(&proof).len(), prove_time, verify_time)
 }
 
 /// Prove signatures and `n_blobs` blobs in one leaf, then verify it.
@@ -146,32 +152,59 @@ pub fn run_aggregation(
     let mldsa = mldsa::Inputs::new(0, n_mldsa);
     let blobs = blobs(n_blobs, 0);
     let mut inner_samples = Timing::default();
-    // Only the final measured pass of each stage is traced: the tree describes the
-    // proof the reported timings are about, instead of repeating itself per pass.
-    let ((claims, sig, stats), prove_time) = plan.warm_then_measure(|last| {
-        let _quiet = (!last).then(bench_harness::suppress_tracing);
-        let inner = mldsa.as_ref().map(|inputs| {
-            let start = Instant::now();
-            let proof = inputs.prove();
-            inner_samples.push(start.elapsed().as_secs_f64());
-            proof
-        });
-        prove_node(
-            n_mldsa > 0,
-            &[],
-            raw_lean_xmss.clone(),
-            raw_lean_sphincs.clone(),
-            mldsa
-                .as_ref()
-                .zip(inner.as_deref())
-                .map(|(inputs, proof)| inputs.batch(proof)),
-            matrix(&blobs).as_ref(),
-            log_inv_rate,
-        )
-        .expect("leaf aggregates")
-    });
-    assert_eq!(claims.mldsa.len(), n_mldsa);
-    let verify_time = verify(plan, &sig, &claims, "the leaf aggregate verifies");
+    let (stats, proof_bytes, prove_time, verify_time) = if let Some(inputs) = &mldsa {
+        let records = inputs.records();
+        let (claims, stats, size, prove, verify) = measure(
+            plan,
+            || {
+                let start = Instant::now();
+                let inner = inputs.prove();
+                inner_samples.push(start.elapsed().as_secs_f64());
+                let batch = mldsa::batch(&records, &inner);
+                let (claims, proof, stats) = aggregate_common(
+                    &[],
+                    raw_lean_xmss.clone(),
+                    raw_lean_sphincs.clone(),
+                    Some(batch),
+                    matrix(&blobs).as_ref(),
+                    None,
+                    log_inv_rate,
+                )
+                .expect("leaf aggregates");
+                (claims, proof, stats, inner)
+            },
+            Some(inputs),
+            CommonProof::verify,
+            CommonProof::to_bytes,
+        );
+        assert_eq!(claims.legacy.mldsa.len(), n_mldsa);
+        println!(
+            "  verified {} inner and {} leaf proofs (including warmup)",
+            plan.repeat + 1,
+            plan.repeat + 1
+        );
+        (stats, size, prove, verify)
+    } else {
+        let (_, stats, size, prove, verify) = measure(
+            plan,
+            || {
+                let (claims, proof, stats) = aggregate(
+                    &[],
+                    raw_lean_xmss.clone(),
+                    raw_lean_sphincs.clone(),
+                    matrix(&blobs).as_ref(),
+                    OutputClaims::All,
+                    log_inv_rate,
+                )
+                .expect("leaf aggregates");
+                (claims, proof, stats, vec![])
+            },
+            None,
+            AggregateProof::verify,
+            AggregateProof::to_bytes,
+        );
+        (stats, size, prove, verify)
+    };
     drop(trace_span);
 
     let mut inputs = Vec::new();
@@ -184,7 +217,7 @@ pub fn run_aggregation(
     report(
         &format!("\naggregation, {}", inputs.join(", ")),
         &stats,
-        &sig,
+        proof_bytes,
         &prove_time,
         guest(n_mldsa),
     );
@@ -250,20 +283,65 @@ pub fn run_recursion(
         blobs_per_leaf,
         log_inv_rate: leaf_log_inv_rate,
     };
-    if std::env::var_os(PROVE_LEAVES).is_some() {
-        return shape.prove_missing(n);
-    }
-    let children = shape.leaves(n);
-
-    if enable_tracing {
-        bench_harness::init_tracing();
-    }
-    let ((claims, sig, stats), prove_time) = plan.warm_then_measure(|last| {
-        let _quiet = (!last).then(bench_harness::suppress_tracing);
-        prove_node(mldsa_per_leaf > 0, &children, vec![], vec![], None, None, log_inv_rate).expect("node aggregates")
-    });
-    assert_eq!(claims.mldsa.len(), n * mldsa_per_leaf);
-    let verify_time = verify(plan, &sig, &claims, "the recursive aggregate verifies");
+    let (claims, first_root, stats, proof_bytes, prove_time, verify_time) = if mldsa_per_leaf > 0 {
+        let children = shape.leaves(n, |legacy, bytes| {
+            let claims = LocalClaims {
+                legacy,
+                ..Default::default()
+            };
+            let proof = CommonProof::from_bytes(bytes, aggregation::PROTOCOL_VERSION)?;
+            proof.verify(&claims).then_some((claims, proof))
+        });
+        if enable_tracing {
+            bench_harness::init_tracing();
+        }
+        let (claims, stats, size, prove, verify) = measure(
+            plan,
+            || {
+                let (claims, proof, stats) =
+                    aggregate_common(&children, vec![], vec![], None, None, None, log_inv_rate)
+                        .expect("node aggregates");
+                (claims, proof, stats, vec![])
+            },
+            None,
+            CommonProof::verify,
+            CommonProof::to_bytes,
+        );
+        assert_eq!(claims.legacy.mldsa.len(), n * mldsa_per_leaf);
+        println!(
+            "  verified {n} leaves and {} parent proofs (including warmup)",
+            plan.repeat + 1
+        );
+        (
+            claims.legacy,
+            children[0].0.legacy.da_commitment,
+            stats,
+            size,
+            prove,
+            verify,
+        )
+    } else {
+        let children = shape.leaves(n, |claims, bytes| {
+            let proof = AggregateProof::from_bytes(bytes)?;
+            proof.verify(&claims).then_some((claims, proof))
+        });
+        if enable_tracing {
+            bench_harness::init_tracing();
+        }
+        let (claims, stats, size, prove, verify) = measure(
+            plan,
+            || {
+                let (claims, proof, stats) =
+                    aggregate(&children, vec![], vec![], None, OutputClaims::All, log_inv_rate)
+                        .expect("node aggregates");
+                (claims, proof, stats, vec![])
+            },
+            None,
+            AggregateProof::verify,
+            AggregateProof::to_bytes,
+        );
+        (claims, children[0].0.da_commitment, stats, size, prove, verify)
+    };
 
     println!(
         "aggregation bytecode: {} instructions (2^{} padded), compiled in {} s",
@@ -291,15 +369,12 @@ pub fn run_recursion(
     report(
         &format!("\nrecursion {n}\u{2192}1, over leaves of {}", inputs.join(", ")),
         &stats,
-        &sig,
+        proof_bytes,
         &prove_time,
         program,
     );
     if blobs_per_leaf > 0 {
-        assert_eq!(
-            claims.da_commitment, children[0].0.da_commitment,
-            "the first child's root is passed on"
-        );
+        assert_eq!(claims.da_commitment, first_root, "the first child's root is passed on");
     }
     println!(
         "  verifying                   : {} ms",
@@ -344,27 +419,27 @@ impl LeafShape {
     }
 
     /// Leaf `k` from the cache, if it is there and verifies: a leaf an earlier protocol proved is proved again.
-    fn cached(&self, k: usize) -> Option<(AggregateClaims, AggregateProof)> {
+    fn cached<T>(&self, k: usize, decode: &impl Fn(AggregateClaims, &[u8]) -> Option<T>) -> Option<T> {
         let bytes = std::fs::read(self.path(k)).ok()?;
         let (len, rest) = bytes.split_first_chunk()?;
         let (claims, proof) = rest.split_at_checked(u64::from_le_bytes(*len) as usize)?;
         let claims = AggregateClaims::from_bytes(claims)?;
-        let proof = if self.mldsa_per_leaf > 0 {
-            AggregateProof::from_mldsa_bytes(proof)?
-        } else {
-            AggregateProof::from_bytes(proof)?
-        };
         if claims.mldsa.len() != self.mldsa_per_leaf {
             return None;
         }
-        proof.verify(&claims).then_some((claims, proof))
+        decode(claims, proof)
     }
 
     /// The first `n` leaves, from the cache, those it lacks proved first by this same command rerun with
     /// [`PROVE_LEAVES`] set. Peak memory is the process's high-water mark, which proving them here would make a
     /// leaf's.
-    fn leaves(&self, n: usize) -> Vec<(AggregateClaims, AggregateProof)> {
-        let cached = || (0..n).map(|k| self.cached(k)).collect::<Option<Vec<_>>>();
+    fn leaves<T>(&self, n: usize, decode: impl Fn(AggregateClaims, &[u8]) -> Option<T>) -> Vec<T> {
+        if std::env::var_os(PROVE_LEAVES).is_some() {
+            let missing: Vec<_> = (0..n).filter(|&k| self.cached(k, &decode).is_none()).collect();
+            self.prove_missing(n, &missing);
+            std::process::exit(0);
+        }
+        let cached = || (0..n).map(|k| self.cached(k, &decode)).collect::<Option<Vec<_>>>();
         cached().unwrap_or_else(|| {
             let status = std::process::Command::new(std::env::current_exe().expect("this binary's path"))
                 .args(std::env::args_os().skip(1))
@@ -377,29 +452,48 @@ impl LeafShape {
     }
 
     /// Prove those of the first `n` leaves that the cache lacks, each written to its file.
-    fn prove_missing(&self, n: usize) {
-        let missing: Vec<usize> = (0..n).filter(|&k| self.cached(k).is_none()).collect();
+    fn prove_missing(&self, n: usize, missing: &[usize]) {
         let lean_xmss = signers(0, n * self.per_leaf);
         let lean_sphincs = lean_sphincs_signers(0, n * self.lean_sphincs_per_leaf);
         for (done, &k) in missing.iter().enumerate() {
             println!("  proving leaf {}/{}", done + 1, missing.len());
             let mldsa = mldsa::Inputs::new(k, self.mldsa_per_leaf);
-            let inner = mldsa.as_ref().map(mldsa::Inputs::prove);
-            let (claims, proof, _) = prove_node(
-                self.mldsa_per_leaf > 0,
-                &[],
-                lean_xmss[k * self.per_leaf..][..self.per_leaf].to_vec(),
-                lean_sphincs[k * self.lean_sphincs_per_leaf..][..self.lean_sphincs_per_leaf].to_vec(),
-                mldsa
-                    .as_ref()
-                    .zip(inner.as_deref())
-                    .map(|(inputs, proof)| inputs.batch(proof)),
-                matrix(&blobs(self.blobs_per_leaf, k as u64)).as_ref(),
-                self.log_inv_rate,
-            )
-            .expect("leaf aggregates");
+            let xmss = lean_xmss[k * self.per_leaf..][..self.per_leaf].to_vec();
+            let sphincs = lean_sphincs[k * self.lean_sphincs_per_leaf..][..self.lean_sphincs_per_leaf].to_vec();
+            let matrix = matrix(&blobs(self.blobs_per_leaf, k as u64));
+            let (claims, proof) = if let Some(inputs) = mldsa {
+                let inner = inputs.prove();
+                inputs.verify(&inner);
+                let records = inputs.records();
+                let batch = mldsa::batch(&records, &inner);
+                let (claims, proof, _) = aggregate_common(
+                    &[],
+                    xmss,
+                    sphincs,
+                    Some(batch),
+                    matrix.as_ref(),
+                    None,
+                    self.log_inv_rate,
+                )
+                .expect("leaf aggregates");
+                assert!(proof.verify(&claims));
+                println!("  verified inner and leaf proofs");
+                (claims.legacy, proof.to_bytes())
+            } else {
+                let (claims, proof, _) = aggregate(
+                    &[],
+                    xmss,
+                    sphincs,
+                    matrix.as_ref(),
+                    OutputClaims::All,
+                    self.log_inv_rate,
+                )
+                .expect("leaf aggregates");
+                assert!(proof.verify(&claims));
+                (claims, proof.to_bytes())
+            };
             let claims = claims.to_bytes();
-            let bytes = [&(claims.len() as u64).to_le_bytes()[..], &claims, &proof.to_bytes()].concat();
+            let bytes = [&(claims.len() as u64).to_le_bytes()[..], &claims, &proof].concat();
             // Written beside its place, then moved there: a reader never finds half a leaf.
             let path = self.path(k);
             let partial = path.with_extension(format!("{}.partial", std::process::id()));

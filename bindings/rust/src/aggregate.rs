@@ -18,6 +18,8 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 
+use aggregation::multiset::{local_from_dependencies, LocalClaims, Set, Triple, Word};
+use aggregation::{CommonBatch, CommonProof};
 pub use lean_vm::PROTOCOL_VERSION;
 use lean_vm::{AggregateClaims, AggregateError, AggregateProof, OutputClaims, MAX_RECURSIONS};
 
@@ -427,6 +429,109 @@ fn invalid_input(reason: &'static str) -> Error {
 pub struct Aggregate {
     claims: AggregateClaims,
     proof: AggregateProof,
+}
+
+/// Reserve the common image in this process before entering its OnceLock.
+fn build_common() -> Result<(), Error> {
+    static IMAGE_PID: AtomicU32 = AtomicU32::new(0);
+    claim(&IMAGE_PID)?;
+    aggregation::common_guest();
+    IMAGE_PID.store(BUILT, Ordering::Release);
+    Ok(())
+}
+
+fn common_child(
+    version: u32,
+    dependencies: &[Triple],
+    bytes: &[u8],
+) -> Result<(LocalClaims, CommonProof), Error> {
+    let claims = local_from_dependencies(dependencies)
+        .map_err(|_| invalid_input("unsupported local dependency scheme"))?;
+    let proof = CommonProof::from_bytes(bytes, version).ok_or(Error::MalformedAggregate)?;
+    Ok((claims, proof))
+}
+
+impl Aggregate {
+    /// Check the common image against local (scheme, message, key hash) dependencies.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a different protocol version, unsupported schemes, invalid proofs and thread failures.
+    pub fn verify_common(version: u32, dependencies: &[Triple], bytes: &[u8]) -> Result<(), Error> {
+        on_own_thread(|| {
+            build_common()?;
+            let (claims, proof) = common_child(version, dependencies, bytes)?;
+            if !proof.verify(&claims) {
+                return Err(Error::AggregateRejected);
+            }
+            Ok(())
+        })
+    }
+
+    /// Prove the union of local dependencies. Each child supplies dependencies and proof bytes.
+    /// The optional batch supplies a scheme word, ordered records and the inner proof.
+    /// Give the native reader its available memory in bytes. A merge takes no batch.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid inputs, incompatible children, thread or proving failures.
+    pub fn aggregate_common(
+        version: u32,
+        children: Vec<(Vec<Triple>, Vec<u8>)>,
+        batch: Option<(Word, Vec<Vec<u8>>, Vec<u8>)>,
+        available_bytes: usize,
+    ) -> Result<(Vec<Triple>, Vec<u8>), Error> {
+        if version != PROTOCOL_VERSION {
+            return Err(Error::MalformedAggregate);
+        }
+        if children.len() > MAX_CHILDREN {
+            return Err(Error::TooManyChildren {
+                count: children.len(),
+                max: MAX_CHILDREN,
+            });
+        }
+        on_library_thread(move || {
+            let records;
+            let direct = if let Some((word, rows, proof)) = &batch {
+                let set =
+                    Set::parse(*word).map_err(|_| invalid_input("unsupported direct scheme"))?;
+                set.preflight(rows.len())
+                    .map_err(|_| invalid_input("direct count"))?;
+                records = rows.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                Some(CommonBatch {
+                    set,
+                    records: &records,
+                    proof,
+                    available_bytes,
+                })
+            } else {
+                None
+            };
+            start(0)?;
+            build_common()?;
+            let _proving = Proving(memory());
+            let children = children
+                .iter()
+                .map(|(deps, proof)| common_child(version, deps, proof))
+                .collect::<Result<Vec<_>, _>>()?;
+            let (claims, proof, _) = aggregation::aggregate_common(
+                &children,
+                vec![],
+                vec![],
+                direct,
+                None,
+                None,
+                LOG_INV_RATE,
+            )
+            .map_err(|reason| Error::Aggregation {
+                reason: reason.to_string(),
+            })?;
+            let deps = claims
+                .local_dependencies()
+                .map_err(|_| invalid_input("unsupported export"))?;
+            Ok((deps, proof.to_bytes()))
+        })
+    }
 }
 
 impl Aggregate {

@@ -47,29 +47,39 @@ mod hints;
 #[cfg(not(leanvm_guest_export))]
 #[cfg(embedded_mldsa)]
 mod image;
+#[allow(dead_code)]
 mod leaf_profile;
-#[cfg(not(leanvm_guest_export))]
-mod mldsa;
+#[allow(dead_code)]
+#[path = "multiset/mod.rs"]
+mod local;
+
+/// Opt-in, local identifiers and claim codecs for the common image.
+pub mod multiset {
+    pub use super::local::{
+        Error, LocalClaims, SETS, Set, Triple, Word, decode_slots, encode_slots, local_from_dependencies,
+        statement_preimage,
+    };
+}
+
 mod node;
 mod placeholders;
 mod proof;
-mod scheme_claims;
 #[cfg(any(test, feature = "signers-cache"))]
 pub mod signers_cache;
 mod statement;
 #[cfg(test)]
 mod tests;
 
+#[cfg(not(leanvm_guest_export))]
+pub use child::CommonBatch;
 pub use claims::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim, OutputClaims};
 pub use error::AggregateError;
-pub use guest::{mldsa_guest, unified_guest};
-#[allow(deprecated)]
-pub use leaf_profile::MLDSA_LEAF_RECORDS;
-#[cfg(not(leanvm_guest_export))]
-pub use mldsa::{MldsaBatch, aggregate_mldsa, mldsa_key_hash};
+pub use guest::{common_guest, unified_guest};
 pub use node::aggregate;
+#[cfg(not(leanvm_guest_export))]
+pub use node::aggregate_common;
 pub use proof::AggregateProof;
-pub use scheme_claims::{EipDependency, MLDSA_EIP_SCHEME_ID, claims_from_eip_dependencies, claims_to_eip_dependencies};
+pub use proof::CommonProof;
 
 /// The maximum number of child proofs one [`aggregate`] call can take.
 pub const MAX_RECURSIONS: usize = 16;

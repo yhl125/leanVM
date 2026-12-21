@@ -12,7 +12,6 @@ members = [
     "crates/lean_da",
     "crates/claims",
     "crates/aggregation",
-    "crates/aggregation/resident",
     "crates/mldsa_gkr",
     "crates/mldsa_gkr/tests/fixtures",
     "crates/lean_vm",

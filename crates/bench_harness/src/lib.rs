@@ -180,13 +180,18 @@ impl Plan {
     /// do once-per-run work in the pass the reported numbers describe. The
     /// benchmarks use it to emit one trace tree instead of one per pass
     /// ([`suppress_tracing`]).
-    pub fn warm_then_measure<T>(&self, mut f: impl FnMut(bool) -> T) -> (T, Timing) {
+    pub fn warm_then_measure<T>(&self, f: impl FnMut(bool) -> T) -> (T, Timing) {
+        self.warm_then_measure_checked(f, |_| {})
+    }
+
+    /// Check each result, including the warmup, outside the measured interval.
+    pub fn warm_then_measure_checked<T>(&self, mut f: impl FnMut(bool) -> T, mut check: impl FnMut(&T)) -> (T, Timing) {
         let progress = Progress::new();
         progress.status("[warming]");
         // Free the warmup's result before the first measured pass allocates, so
         // every measured pass sees the same steady-state footprint.
-        drop(f(false));
-        self.run(f, progress, true)
+        check(&f(false));
+        self.run(f, progress, true, check)
     }
 
     fn cool_down(&self, progress: &Progress) {
@@ -201,10 +206,16 @@ impl Plan {
 
     /// Run measured passes without a warmup or per-pass output.
     pub fn measure_quiet<T>(&self, f: impl FnMut(bool) -> T) -> (T, Timing) {
-        self.run(f, Progress::new(), false)
+        self.run(f, Progress::new(), false, |_| {})
     }
 
-    fn run<T>(&self, mut f: impl FnMut(bool) -> T, mut progress: Progress, echo: bool) -> (T, Timing) {
+    fn run<T>(
+        &self,
+        mut f: impl FnMut(bool) -> T,
+        mut progress: Progress,
+        echo: bool,
+        mut check: impl FnMut(&T),
+    ) -> (T, Timing) {
         let mut timing = Timing::default();
         let mut last = None;
         for pass in 0..self.repeat {
@@ -214,6 +225,7 @@ impl Plan {
             let out = f(pass + 1 == self.repeat);
             let secs = t.elapsed().as_secs_f64();
             timing.push(secs);
+            check(&out);
             if echo && self.repeat > 1 {
                 progress.push(secs);
             }
@@ -304,6 +316,14 @@ mod tests {
             mean_and_ci(t.samples()).1
         };
         assert!(spread(16) < spread(4), "more samples must tighten the interval");
+    }
+
+    #[test]
+    fn checks_include_discarded_passes() {
+        let mut checks = Vec::new();
+        let (_, timing) = Plan::new(2, 0).warm_then_measure_checked(|last| last, |last| checks.push(*last));
+        assert_eq!(checks, [false, false, true]);
+        assert_eq!(timing.samples().len(), 2);
     }
 
     #[test]

@@ -183,6 +183,12 @@ impl Field for Option<u32> {
     }
 }
 
+#[cfg(not(embedded_mldsa))]
+pub fn write(name: &str, program: &CompiledProgram) {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join(name), encode(program)).unwrap();
+}
+
 #[cfg_attr(embedded_mldsa, allow(dead_code))]
 pub fn encode(program: &CompiledProgram) -> Vec<u8> {
     let mut out = Vec::new();

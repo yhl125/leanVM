@@ -13,11 +13,15 @@ pub(super) const GUEST_SOURCE: &str =
 
 /// Where the ML-DSA guest's pieces go into the stock source: the stock guest's first function, which follows its
 /// global constants, its `main`, and the top-level function after `main`.
+#[cfg_attr(not(leanvm_guest_export), cfg(any(not(embedded_mldsa), test)))]
 const FIRST_FUNCTION: &str = "\n@inline\ndef pack64x2(";
+#[cfg_attr(not(leanvm_guest_export), cfg(any(not(embedded_mldsa), test)))]
 const STOCK_MAIN: &str = "\ndef main():\n";
+#[cfg_attr(not(leanvm_guest_export), cfg(any(not(embedded_mldsa), test)))]
 const AFTER_MAIN: &str = "\ndef aggregate_claims(";
 
 /// Where the line that follows `anchor`'s leading newline starts in the stock source, which holds `anchor` once.
+#[cfg_attr(not(leanvm_guest_export), cfg(any(not(embedded_mldsa), test)))]
 fn cut(anchor: &str) -> usize {
     let mut hits = GUEST_SOURCE.match_indices(anchor).map(|(at, _)| at + 1);
     let at = hits
@@ -30,45 +34,37 @@ fn cut(anchor: &str) -> usize {
     at
 }
 
-/// The stock guest's `main`, up to the next top-level function.
-#[cfg(test)]
-pub(super) fn stock_main() -> &'static str {
-    &GUEST_SOURCE[cut(STOCK_MAIN)..cut(AFTER_MAIN)]
+/// One fixed program for every node of a mixed tree.
+pub fn common_guest() -> &'static Program {
+    GuestMode::Common.program()
 }
 
-/// The ML-DSA guest's zkDSL source: the stock source with the leaf's constants after the stock constants, the leaf's
-/// functions before the stock `main`, and `recursion.py`'s `main` in place of the stock one.
-pub(super) fn mldsa_source() -> &'static str {
-    static SOURCE: OnceLock<String> = OnceLock::new();
-    SOURCE.get_or_init(|| {
-        let (functions, main, after) = (cut(FIRST_FUNCTION), cut(STOCK_MAIN), cut(AFTER_MAIN));
-        assert!(
-            functions < main && main < after,
-            "the stock guest's anchors are out of order"
-        );
-        [
-            &GUEST_SOURCE[..functions],
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/leaf_constants.py"),
-            "\n",
-            &GUEST_SOURCE[functions..main],
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/leaf_prelude.py"),
-            include_str!("../../../guests/mldsa_gkr/record.py"),
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/row_constraints.py"),
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/selection.py"),
-            include_str!("../../../guests/mldsa_gkr/leaf.py"),
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/claims.py"),
-            "\n",
-            include_str!("../../../guests/mldsa_gkr/recursion.py"),
-            "\n",
-            &GUEST_SOURCE[after..],
-        ]
-        .concat()
-    })
+#[cfg_attr(not(leanvm_guest_export), cfg(any(not(embedded_mldsa), test)))]
+pub(super) fn common_source() -> String {
+    let (functions, main, after) = (cut(FIRST_FUNCTION), cut(STOCK_MAIN), cut(AFTER_MAIN));
+    [
+        &GUEST_SOURCE[..functions],
+        include_str!("../../../guests/mldsa_gkr/leaf_constants.py"),
+        include_str!("set_profiles/constants65.py"),
+        include_str!("set_profiles/constants87.py"),
+        &GUEST_SOURCE[functions..main],
+        include_str!("../../../guests/mldsa_gkr/leaf_prelude.py"),
+        include_str!("../../../guests/mldsa_gkr/record.py"),
+        include_str!("../../../guests/mldsa_gkr/row_constraints.py"),
+        include_str!("../../../guests/mldsa_gkr/selection.py"),
+        include_str!("../../../guests/mldsa_gkr/leaf.py"),
+        include_str!("../../../guests/mldsa_gkr/claims.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/record.py"),
+        include_str!("set_profiles/leaf65.py"),
+        include_str!("set_profiles/leaf87.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/claims.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/coverage.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/no_direct.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/dispatch.py"),
+        include_str!("../../../guests/mldsa_gkr/sets/recursion.py"),
+        &GUEST_SOURCE[after..],
+    ]
+    .join("\n")
 }
 
 /// The aggregation bytecode, compiled to a fixed point on its own size: the one fixed program every node proves, and
@@ -82,37 +78,32 @@ pub fn unified_guest() -> &'static Program {
     GuestMode::Stock.program()
 }
 
-/// The guest for a tree that permits ML-DSA claims.
-pub fn mldsa_guest() -> &'static Program {
-    GuestMode::Mldsa.program()
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum GuestMode {
     Stock,
-    Mldsa,
+    Common,
 }
 
 impl GuestMode {
     pub(super) fn program(self) -> &'static Program {
         static STOCK: OnceLock<Program> = OnceLock::new();
-        static MLDSA: OnceLock<Program> = OnceLock::new();
+        static COMMON: OnceLock<Program> = OnceLock::new();
         match self {
-            Self::Stock => STOCK.get_or_init(|| Self::compile(GUEST_SOURCE, 19)),
-            Self::Mldsa => MLDSA.get_or_init(|| {
+            Self::Common => COMMON.get_or_init(|| {
                 #[cfg(not(leanvm_guest_export))]
                 #[cfg(embedded_mldsa)]
-                if ["DISASM", "PLACEHOLDERS", "LOWER", "LOOPS"]
-                    .iter()
-                    .all(|name| std::env::var_os(format!("DBG_{name}")).is_none())
                 {
-                    return Program::from(super::image::decode(include_bytes!(concat!(
+                    Program::from(super::image::decode(include_bytes!(concat!(
                         env!("OUT_DIR"),
-                        "/mldsa.bin"
-                    ))));
+                        "/common.bin"
+                    ))))
                 }
-                Self::compile(mldsa_source(), 20)
+                #[cfg_attr(not(leanvm_guest_export), cfg(not(embedded_mldsa)))]
+                {
+                    Self::compile(&common_source(), 21)
+                }
             }),
+            Self::Stock => STOCK.get_or_init(|| Self::compile(GUEST_SOURCE, 19)),
         }
     }
 
@@ -164,16 +155,4 @@ pub(super) fn compile_source(source: &str, kbc: usize) -> CompiledProgram {
         std::fs::write(&path, dump).expect("write DBG_DISASM");
     }
     guest
-}
-
-#[cfg(test)]
-#[test]
-fn embedded_guest_matches_compiler() {
-    let cached = mldsa_guest();
-    let rebuilt = GuestMode::compile(mldsa_source(), 19);
-    assert_eq!(cached.stacked_bytecode(), rebuilt.stacked_bytecode());
-    assert_eq!(cached.bytecode().fiat_shamir_iv(), rebuilt.bytecode().fiat_shamir_iv());
-    assert_eq!(cached.export_hints(&[]), rebuilt.export_hints(&[]));
-    assert_eq!(cached.fn_ranges, rebuilt.fn_ranges);
-    assert_eq!(cached.src_lines, rebuilt.src_lines);
 }

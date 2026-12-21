@@ -240,3 +240,134 @@ const _: () = assert!(verifier::MAX_STACKED_LOG < MU_CAP);
 /// The scalars of a child's proof the guest reads, zero-padded to it: one definition, which `placeholder_map` compiles
 /// in and `gen_verify` admits against.
 pub(super) const STREAM_CAP: usize = 8192;
+
+#[cfg(not(leanvm_guest_export))]
+#[allow(dead_code)]
+#[path = "set_profiles/dsa65.rs"]
+mod dsa65;
+#[cfg(not(leanvm_guest_export))]
+#[allow(dead_code)]
+#[path = "set_profiles/dsa87.rs"]
+mod dsa87;
+
+#[cfg(not(leanvm_guest_export))]
+pub use direct::CommonBatch;
+
+#[cfg(not(leanvm_guest_export))]
+mod direct {
+    use super::super::{MldsaClaim, cells::pack_16_bytes, hints::Hints, multiset::Set, node::MldsaInput};
+    use super::{AggregateError, count, dsa65, dsa87, from_scalar, merkle_hints};
+    use mldsa_gkr::{Record, entry, schedule, sets::Set as Native};
+
+    /// One ordered batch for the common image. Each record is pk || message || challenge prefix.
+    /// The memory budget applies to the native reader, separately from outer proving.
+    pub struct CommonBatch<'a> {
+        pub set: Set,
+        pub records: &'a [&'a [u8]],
+        pub proof: &'a [u8],
+        pub available_bytes: usize,
+    }
+
+    impl Set {
+        fn native(self) -> Option<Native> {
+            match self {
+                Self::Dsa44 => None,
+                Self::Dsa65 => Some(Native::Dsa65),
+                Self::Dsa87 => Some(Native::Dsa87),
+            }
+        }
+
+        /// Validate the count before reading a proof or selecting a generated row.
+        pub fn preflight(self, n: usize) -> Result<usize, AggregateError> {
+            match self.native() {
+                None => schedule::preflight(n).map(|s| s.depth),
+                Some(set) => entry::preflight(set, n).map(|s| s.depth()),
+            }
+            .map_err(|_| AggregateError::InvalidInput("ML-DSA count outside the selected profile"))
+        }
+    }
+
+    impl MldsaInput for CommonBatch<'_> {
+        fn set(&self) -> Set {
+            self.set
+        }
+
+        fn claims(&self) -> Result<Vec<MldsaClaim>, AggregateError> {
+            self.set.preflight(self.records.len())?;
+            let (pk, _, prefix) = self.set.sizes();
+            self.records
+                .iter()
+                .map(|record| {
+                    if record.len() != pk + 32 + prefix {
+                        return Err(AggregateError::InvalidInput("record width for selected ML-DSA set"));
+                    }
+                    Ok((keccak256::hash(&record[..pk]), record[pk..pk + 32].try_into().unwrap()))
+                })
+                .collect()
+        }
+
+        fn push_hints(&self, hints: &mut Hints, offsets: &[usize]) -> Result<(), AggregateError> {
+            let n = self.records.len();
+            let transport = AggregateError::InvalidInput("ML-DSA proof transport");
+            let profile = AggregateError::InvalidInput("ML-DSA guest profile");
+            let (levels, zeros, read) = if let Some(set) = self.set.native() {
+                let shape = entry::preflight(set, n).map_err(|_| profile)?;
+                let (layout, zeros, stream) = match set {
+                    Native::Dsa65 => (
+                        dsa65::LAYOUT,
+                        dsa65::ZEROS,
+                        dsa65::select(n, shape.depth()).ok_or(profile)?.stream,
+                    ),
+                    Native::Dsa87 => (
+                        dsa87::LAYOUT,
+                        dsa87::ZEROS,
+                        dsa87::select(n, shape.depth()).ok_or(profile)?.stream,
+                    ),
+                };
+                if layout != shape.layout_sha256() || shape.iv().0 != self.set.inner_iv() {
+                    return Err(profile);
+                }
+                let records = self
+                    .records
+                    .iter()
+                    .map(|r| entry::record(set, r))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| profile)?;
+                let read = entry::read_for_leaf(&records, self.proof, self.available_bytes).map_err(|e| match e {
+                    mldsa_gkr::Error::Resource(reason) => AggregateError::InvalidInput(reason),
+                    _ => transport,
+                })?;
+                if read.scalars.len() != stream {
+                    return Err(profile);
+                }
+                (shape.levels(), zeros, read)
+            } else {
+                let shape = schedule::preflight(n).map_err(|_| profile)?;
+                shape
+                    .check_verifier_memory(self.available_bytes)
+                    .map_err(|_| AggregateError::InvalidInput("ML-DSA reader memory"))?;
+                let records: Vec<_> = self
+                    .records
+                    .iter()
+                    .map(|&r| {
+                        let bytes: &[u8; mldsa_gkr::RECORD_BYTES] = r.try_into().expect("claims checked record widths");
+                        Record::from(bytes)
+                    })
+                    .collect();
+                let read = mldsa_gkr::read_for_leaf(&records, self.proof).map_err(|_| transport)?;
+                (shape.levels, 64 - super::super::leaf_profile::MLDSA_LEVEL0_LANES, read)
+            };
+            let queries: Vec<_> = levels.iter().map(|l| l.queries).collect();
+            let heights: Vec<_> = levels.iter().map(|l| l.tree_height()).collect();
+            for (key, cells) in merkle_hints(&queries, &heights, zeros, &read.openings) {
+                hints.push(&format!("inner_{key}"), cells);
+            }
+            hints.push("inner_stream", read.scalars.into_iter().map(from_scalar).collect());
+            for (record, &slot) in self.records.iter().zip(offsets) {
+                hints.push("inner_record", record.chunks_exact(16).map(pack_16_bytes).collect());
+                hints.push("mldsa_raw_index", vec![count(slot)]);
+            }
+            Ok(())
+        }
+    }
+}

@@ -136,16 +136,69 @@ fn cell_hash(cells: impl IntoIterator<Item = F192>) -> [F192; 2] {
 /// binds this bytecode and the proof system's version and so already separates the
 /// preimage from every other use of the hash here. The header cells, then the
 /// deferred words with all three limbs. Each claim list's digest binds its
-/// own length through the hash's padding, including the third list in ML-DSA mode.
+/// own length through the hash's padding.
 pub(super) fn digest_for(mode: GuestMode, claims: &AggregateClaims, defer: &DeferredBytecodeClaim) -> [F192; 2] {
     let header = [
         mode.iv(),
         claim_list_digest(claims.lean_xmss.iter().map(lean_xmss_claim_cells)),
         claim_list_digest(claims.lean_sphincs.iter().map(lean_sphincs_claim_cells)),
     ];
-    let mldsa = (mode == GuestMode::Mldsa).then(|| claim_list_digest(claims.mldsa.iter().map(mldsa_claim_cells)));
     let blobs = hash_to_scalars(&verifier::da::digest(claims.da_commitment));
-    let mut preimage = cell_bytes(header.into_iter().chain(mldsa).chain([blobs]).flatten());
+    let mut preimage = cell_bytes(header.into_iter().chain([blobs]).flatten());
     preimage.extend(word_bytes(defer.to_words()));
     hash_to_scalars(&keccak256::hash(&preimage))
+}
+
+/// Borrow the original lists in either mode without copying a child's claims.
+#[derive(Clone, Copy)]
+pub(super) enum Lists<'a> {
+    Stock(&'a AggregateClaims),
+    Common(&'a super::multiset::LocalClaims),
+}
+
+impl<'a> Lists<'a> {
+    pub(super) fn base(self) -> &'a AggregateClaims {
+        match self {
+            Self::Stock(c) => c,
+            Self::Common(c) => &c.legacy,
+        }
+    }
+
+    pub(super) fn lanes(self) -> [&'a [MldsaClaim]; 3] {
+        match self {
+            Self::Stock(c) => [&c.mldsa, &[], &[]],
+            Self::Common(c) => c.lanes(),
+        }
+    }
+
+    pub(super) fn sorted(self) -> bool {
+        super::proof::is_sorted(self.base())
+            && self.lanes()[1..]
+                .iter()
+                .all(|lane| lane.windows(2).all(|w| w[0] < w[1]))
+    }
+
+    pub(super) fn digest(self, mode: GuestMode, defer: &DeferredBytecodeClaim) -> Option<[F192; 2]> {
+        use lean_vm_core::cpu::public_input_bytes;
+        match (mode, self) {
+            (GuestMode::Common, Self::Common(c)) => {
+                let stock = [
+                    claim_list_digest(c.legacy.lean_xmss.iter().map(lean_xmss_claim_cells)),
+                    claim_list_digest(c.legacy.lean_sphincs.iter().map(lean_sphincs_claim_cells)),
+                ];
+                let bytes = super::multiset::statement_preimage(
+                    mode.program().bytecode().fiat_shamir_iv(),
+                    stock.map(|d| public_input_bytes(&d)),
+                    c.commitments().ok()?,
+                    verifier::da::digest(c.legacy.da_commitment),
+                    mode.bytecode_vars(),
+                    &super::proof::encode(defer, &[]),
+                )
+                .ok()?;
+                Some(hash_to_scalars(&keccak256::hash(&bytes)))
+            }
+            (GuestMode::Stock, Self::Stock(c)) => Some(digest_for(mode, c, defer)),
+            _ => None,
+        }
+    }
 }

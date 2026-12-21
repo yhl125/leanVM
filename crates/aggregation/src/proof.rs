@@ -56,12 +56,6 @@ impl AggregateProof {
         Self::decode_for(GuestMode::Stock, bytes)
     }
 
-    /// Read the target proof envelope for a tree built by `aggregate_mldsa`.
-    /// Verify the proof against the expected claims with `verify`.
-    pub fn from_mldsa_bytes(bytes: &[u8]) -> Option<Self> {
-        Self::decode_for(GuestMode::Mldsa, bytes)
-    }
-
     fn decode_for(mode: GuestMode, bytes: &[u8]) -> Option<Self> {
         let (defer, proof) = decode(bytes, mode.bytecode_vars())?;
         Some(Self {
@@ -73,15 +67,45 @@ impl AggregateProof {
 
     /// Whether this proves `claims`: the lists are sorted, the stark proof is valid, and the deferred claim holds.
     pub fn verify(&self, claims: &AggregateClaims) -> bool {
-        if !is_sorted(claims) || (self.mode == GuestMode::Stock && !claims.mldsa.is_empty()) {
+        if self.mode != GuestMode::Stock || !is_sorted(claims) || !claims.mldsa.is_empty() {
             return false;
         }
         let public_input = public_input_bytes(&digest_for(self.mode, claims, &self.defer));
-        if let Err(error) = verifier::verify_execution(self.mode.program().bytecode(), &public_input, &self.proof) {
+        self.verify_input(&public_input)
+    }
+
+    fn verify_input(&self, public_input: &[u8; 32]) -> bool {
+        if let Err(error) = verifier::verify_execution(self.mode.program().bytecode(), public_input, &self.proof) {
             tracing::debug!(%error, "the proof does not verify");
             return false;
         }
         // Last, so that only a valid proof buys this pass over the bytecode, at a point the sender chose.
         DeferredBytecodeClaim::evaluate(self.mode, self.defer.bytecode_point.clone()) == self.defer
+    }
+}
+
+/// A proof for the common image only. The version travels outside the proof.
+#[derive(Clone, Debug)]
+pub struct CommonProof(pub(super) AggregateProof);
+
+impl CommonProof {
+    /// Split the envelope for this version. Call `verify` before trusting its contents.
+    pub fn from_bytes(bytes: &[u8], version: u32) -> Option<Self> {
+        if version != super::PROTOCOL_VERSION {
+            return None;
+        }
+        AggregateProof::decode_for(GuestMode::Common, bytes).map(Self)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.0.to_bytes()
+    }
+
+    pub fn verify(&self, claims: &super::multiset::LocalClaims) -> bool {
+        let lists = super::statement::Lists::Common(claims);
+        lists.sorted()
+            && lists
+                .digest(self.0.mode, &self.0.defer)
+                .is_some_and(|pi| self.0.verify_input(&public_input_bytes(&pi)))
     }
 }

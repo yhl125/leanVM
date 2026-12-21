@@ -2,7 +2,8 @@
 
 use super::error::AggregateError;
 use super::proof::AggregateProof;
-use super::{AggregateClaims, LeanSphincsClaim, LeanXmssClaim, MldsaClaim};
+use super::statement::Lists;
+use super::{LeanSphincsClaim, LeanXmssClaim, MldsaClaim};
 use std::collections::BTreeSet;
 
 /// The coverage slot each write in the guest's coverage walk targets, in walk
@@ -20,6 +21,8 @@ use std::collections::BTreeSet;
 /// | `[S, S + n_mldsa)` | the declared ML-DSA claims |
 /// | `[S + n_mldsa, n_total)` | ML-DSA duplicate slots |
 ///
+/// The common image repeats the last two ranges for each successive ML-DSA lane.
+///
 /// A claim the declared set holds takes its slot there, one it does not takes a
 /// fresh duplicate slot in the same region, so the walk hits every one of the
 /// `n_total` slots exactly once. That bijection, enforced in-circuit by write-once
@@ -32,7 +35,7 @@ use std::collections::BTreeSet;
 pub(super) struct Coverage {
     pub(super) lean_xmss: Region<LeanXmssClaim>,
     pub(super) lean_sphincs: Region<LeanSphincsClaim>,
-    pub(super) mldsa: Region<MldsaClaim>,
+    pub(super) lanes: [Region<MldsaClaim>; 3],
 }
 
 /// One scheme's region of the coverage table.
@@ -113,25 +116,28 @@ fn take_slot<K: Ord + Clone>(claims: &[K], claimed: &mut [bool], duplicates: &mu
 pub(super) fn plan_coverage(
     raw_lean_xmss: &[LeanXmssClaim],
     raw_lean_sphincs: &[LeanSphincsClaim],
-    raw_mldsa: &[MldsaClaim],
-    children: &[(AggregateClaims, AggregateProof)],
-    declare: Option<&AggregateClaims>,
+    raw_mldsa: [&[MldsaClaim]; 3],
+    children: &[(Lists, &AggregateProof)],
+    declare: Option<Lists>,
 ) -> Result<Coverage, AggregateError> {
+    let lane = |i: usize| {
+        Region::plan(
+            raw_mldsa[i],
+            children.iter().map(|(claims, _)| claims.lanes()[i]),
+            declare.map(|claims| claims.lanes()[i]),
+        )
+    };
     Ok(Coverage {
         lean_xmss: Region::plan(
             raw_lean_xmss,
-            children.iter().map(|(claims, _)| claims.lean_xmss.as_slice()),
-            declare.map(|claims| claims.lean_xmss.as_slice()),
+            children.iter().map(|(claims, _)| claims.base().lean_xmss.as_slice()),
+            declare.map(|claims| claims.base().lean_xmss.as_slice()),
         )?,
         lean_sphincs: Region::plan(
             raw_lean_sphincs,
-            children.iter().map(|(claims, _)| claims.lean_sphincs.as_slice()),
-            declare.map(|claims| claims.lean_sphincs.as_slice()),
+            children.iter().map(|(claims, _)| claims.base().lean_sphincs.as_slice()),
+            declare.map(|claims| claims.base().lean_sphincs.as_slice()),
         )?,
-        mldsa: Region::plan(
-            raw_mldsa,
-            children.iter().map(|(claims, _)| claims.mldsa.as_slice()),
-            declare.map(|claims| claims.mldsa.as_slice()),
-        )?,
+        lanes: [lane(0)?, lane(1)?, lane(2)?],
     })
 }

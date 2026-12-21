@@ -106,7 +106,7 @@ enum Command {
         /// leanSPHINCS signatures to aggregate.
         #[arg(long, default_value = "0")]
         sphincs: usize,
-        /// ML-DSA-44 signatures to aggregate. Up to 2^24 per leaf, subject to memory and execution limits.
+        /// ML-DSA-44 signatures to aggregate.
         #[arg(long, default_value = "0")]
         mldsa: usize,
         /// Blobs in one LeanDA commitment (128 KiB each).
@@ -128,7 +128,7 @@ enum Command {
         /// leanSPHINCS signatures in each child, on top of the leanXMSS ones.
         #[arg(long, default_value = "0")]
         sphincs_per_leaf: usize,
-        /// ML-DSA-44 signatures in each child. Up to 2^24 per leaf, subject to memory and execution limits.
+        /// ML-DSA-44 signatures in each child.
         #[arg(long, default_value = "0")]
         mldsa_per_leaf: usize,
         /// Blobs in each child's LeanDA commitment. Use --xmss-per-leaf 0 for blobs alone.
