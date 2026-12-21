@@ -15,14 +15,14 @@ pub struct Bytecode {
     len: usize,
     pub(crate) fiat_shamir_iv: Digest,
     /// The values cut into blocks of `2^BLOCK_LOG` consecutive ones: a block's index is the high coordinates, a
-    /// position within it the low ones. For each block, every distinct nonzero value, with the positions where it
-    /// occurs; zeros are left out.
+    /// position within it the low ones. Group equal values after subtracting the block's offset, omitting zeros.
     blocks: Vec<Block>,
 }
 
 /// Positions of each word occupy consecutive entries, in the order of the word counts.
 #[derive(Clone, Debug)]
 struct Block {
+    offset: K,
     // Each run has one base and a count of words. Store their multiplicities in descending power order.
     runs: Vec<(K, usize)>,
     counts: Vec<usize>,
@@ -61,6 +61,36 @@ impl Bytecode {
                 for (position, &word) in block.iter().enumerate().filter(|&(_, &word)| word != 0) {
                     members.entry(word).or_default().push(position as u16);
                 }
+                // A full block's low weights sum to one: each coordinate contributes (1 - r) + r.
+                // With no zeros, subtracting the mode (XOR in K) drops its positions and creates no new ones.
+                let offset = if (2..=16).contains(&members.len())
+                    && members.values().map(Vec::len).sum::<usize>() == 1 << BLOCK_LOG
+                {
+                    let (&mode, _) = members.iter().max_by_key(|(_, at)| at.len()).unwrap();
+                    members.remove(&mode);
+                    members = members.into_iter().map(|(word, at)| (word ^ mode, at)).collect();
+                    K(mode)
+                } else {
+                    K(0)
+                };
+
+                // Keep an empty count for each missing power so Horner still steps through every exponent.
+                let mut gaps = Vec::new();
+                for &word in members.keys() {
+                    let start = gaps.len();
+                    let mut next = times_x(word);
+                    while !members.contains_key(&next) {
+                        if gaps.len() - start == 4 {
+                            gaps.truncate(start);
+                            break;
+                        }
+                        gaps.push(next);
+                        next = times_x(next);
+                    }
+                }
+                for word in gaps {
+                    members.entry(word).or_default();
+                }
                 // Nonzero words form one x-cycle longer than any block. Start each run at a missing predecessor.
                 let mut heads: Vec<_> = members
                     .keys()
@@ -88,6 +118,7 @@ impl Bytecode {
                 }
                 assert!(members.is_empty());
                 Block {
+                    offset,
                     runs,
                     counts,
                     positions,
@@ -127,7 +158,7 @@ impl Bytecode {
             }
             let mut positions = block.positions.as_slice();
             let mut counts = block.counts.as_slice();
-            let mut total = E::ZERO;
+            let mut total = E::from(block.offset);
             for &(base, len) in &block.runs {
                 let (run, rest) = counts.split_at(len);
                 counts = rest;
@@ -196,6 +227,96 @@ mod tests {
     use crate::field::xorshift;
     use crate::layout::OP_XOR;
     use crate::multilinear::multilinear_eval;
+
+    #[test]
+    fn modal_blocks_match_the_fold() {
+        let n = 1 << BLOCK_LOG;
+        let mut code = vec![0; n << BUS_BITS];
+        code[3 * n..4 * n].fill(1 << OP_XOR);
+        for (block, distinct) in code[4 * n..7 * n].chunks_mut(n).zip([2, 16, 17]) {
+            block.fill(1);
+            for (i, x) in block.iter_mut().rev().take(distinct - 1).enumerate() {
+                *x = i as u64 + 2;
+            }
+        }
+        let table = Bytecode::new(&code).unwrap();
+        assert!(table.blocks[0].runs.is_empty());
+        assert_eq!(table.blocks[3].offset, K(0));
+        assert_eq!(table.blocks[3].counts, [n]);
+        for (block, (offset, stored)) in table.blocks[4..7].iter().zip([(1, 1), (1, 15), (0, n)]) {
+            assert_eq!((block.offset, block.positions.len()), (K(offset), stored));
+        }
+        check_fold(&table, &code);
+    }
+
+    #[test]
+    fn power_gaps_match_the_fold() {
+        let n = 1 << BLOCK_LOG;
+        let mut code = vec![0; n << BUS_BITS];
+        code[3 * n..4 * n].fill(1 << OP_XOR);
+        // Pairs are at least five empty steps apart. Only the last pair must stay split.
+        for gap in 0..=5 {
+            let base = 1 << (11 * gap);
+            code[4 * n + 2 * gap] = base;
+            code[4 * n + 2 * gap + 1] = base << (gap + 1);
+        }
+        code[5 * n..6 * n].fill(7);
+        code[5 * n..5 * n + 2].copy_from_slice(&[0, 9]);
+        let table = Bytecode::new(&code).unwrap();
+        let block = &table.blocks[4];
+        assert_eq!(
+            block.runs.iter().map(|&(_, len)| len).collect::<Vec<_>>(),
+            [2, 3, 4, 5, 6, 1, 1]
+        );
+        assert_eq!(block.positions.len(), 12);
+        assert_eq!(table.blocks[5].offset, K(0));
+        check_fold(&table, &code);
+    }
+
+    fn check_fold(table: &Bytecode, code: &[u64]) {
+        let words: Vec<_> = code.iter().copied().map(K).collect();
+        let mut next = crate::field::random_e(47);
+        let point = [(); BLOCK_LOG + BUS_BITS].map(|_| next());
+        for r in [[E::ZERO; BLOCK_LOG + BUS_BITS], point] {
+            assert_eq!(table.evaluate(&r), multilinear_eval(&words, &r));
+        }
+    }
+
+    #[test]
+    fn bytecode_and_point_shapes() {
+        let mut code = [0; 1 << BUS_BITS];
+        assert_eq!(Bytecode::new(&code).unwrap_err(), VerifierError::BytecodeShape);
+        code[3] = 1 << OP_XOR;
+        let table = Bytecode::new(&code).unwrap();
+        assert_eq!(table.blocks[0].offset, K(0));
+        for len in [BUS_BITS - 1, BUS_BITS + 1, 64] {
+            assert_eq!(table.evaluate(&vec![E::ZERO; len]), Err(VerifierError::MultilinearSize));
+        }
+    }
+
+    #[test]
+    fn guest_images_match_the_fold() {
+        // The aggregation crate depends on this crate. Supply its stacked words as little-endian u64 files.
+        let Some(dir) = std::env::var_os("MLDSA_STACKED_WORDS") else {
+            eprintln!("Set MLDSA_STACKED_WORDS to test the common image");
+            return;
+        };
+        let image = "common";
+        let bytes = std::fs::read(std::path::Path::new(&dir).join(image)).unwrap();
+        let (chunks, tail) = bytes.as_chunks::<8>();
+        assert!(tail.is_empty());
+        let code: Vec<_> = chunks.iter().copied().map(u64::from_le_bytes).collect();
+        let table = Bytecode::new(&code).unwrap();
+        let words: Vec<_> = code.into_iter().map(K).collect();
+        for seed in 0..=64u64 {
+            let mut next = crate::field::random_e(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            let point: Vec<_> = (0..table.len().ilog2()).map(|_| next()).collect();
+            let got = table.evaluate(&point).unwrap();
+            let expected = multilinear_eval(&words, &point).unwrap();
+            assert_eq!(got, expected, "{image} seed {seed} at {point:?}");
+            println!("fold {image} {seed} {got:?} {expected:?}");
+        }
+    }
 
     #[test]
     fn power_runs_match_the_fold() {
