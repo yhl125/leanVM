@@ -1,6 +1,6 @@
-//! For the six z rounds, contract Boolean B over positions before field folding.
-//! Keep separate factors for family, OPEN and word weights. All later rounds
-//! use the original address order and the actual z-bound B.
+// For the six z rounds, contract Boolean B over positions before field folding.
+// Keep separate factors for family, OPEN and word weights. All later rounds
+// use the original address order and the actual z-bound B.
 use super::*;
 use crate::common::transpose_bits;
 use crate::wiring::Sparse;

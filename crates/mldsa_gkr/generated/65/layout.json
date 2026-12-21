@@ -1,0 +1,1088 @@
+{
+  "set_id": 65,
+  "regions": {
+    "KECCAK": {
+      "rho": 20,
+      "columns": 1,
+      "extent": 1048576,
+      "first": 0
+    },
+    "NTT_OUTPUT": {
+      "rho": 8,
+      "columns": 3312,
+      "extent": 847872,
+      "first": 3212288
+    },
+    "NTT_AUX": {
+      "rho": 7,
+      "columns": 3744,
+      "extent": 479232,
+      "first": 4060416
+    },
+    "QUOTIENT": {
+      "rho": 11,
+      "columns": 26,
+      "extent": 53248,
+      "first": 2572288
+    },
+    "ROUNDING": {
+      "rho": 11,
+      "columns": 153,
+      "extent": 313344,
+      "views": 0,
+      "live": 1536,
+      "filler": {
+        "r": 0,
+        "h": 0,
+        "t": 0,
+        "v": 261887
+      },
+      "first": 2625536
+    },
+    "RESPONSE": {
+      "rho": 11,
+      "columns": 123,
+      "extent": 251904,
+      "views": 0,
+      "live": 1280,
+      "filler": {
+        "f": 524288
+      },
+      "first": 2938880
+    },
+    "MATRIX_SAMPLING": {
+      "rho": 14,
+      "columns": 65,
+      "extent": 1064960,
+      "views": 0,
+      "live": 15360,
+      "filler": {
+        "v": 8380417,
+        "ord": 0
+      },
+      "first": 1081344
+    },
+    "CHALLENGE_SAMPLING": {
+      "rho": 9,
+      "columns": 41,
+      "extent": 20992,
+      "views": 0,
+      "live": 264,
+      "filler": {
+        "y": 255,
+        "n": 49
+      },
+      "first": 3190784
+    },
+    "SAMPLE_INDICES": {
+      "rho": 6,
+      "columns": 11,
+      "extent": 704,
+      "views": 0,
+      "live": 49,
+      "filler": {
+        "J": 0,
+        "s": 0,
+        "cj": "final[0]"
+      },
+      "first": 4554112
+    },
+    "SPARSE_CHALLENGE": {
+      "rho": 14,
+      "columns": 13,
+      "extent": 212992,
+      "views": 11,
+      "live": 12800,
+      "filler": {
+        "cur": "final[k]",
+        "eqi": 0
+      },
+      "first": 2146304
+    },
+    "HINT_DECODING": {
+      "rho": 7,
+      "columns": 113,
+      "extent": 14464,
+      "views": 48,
+      "live": 55,
+      "filler": {
+        "y": 0,
+        "py": 0
+      },
+      "first": 4539648
+    },
+    "HINT_ENDPOINTS": {
+      "rho": 0,
+      "columns": 92,
+      "extent": 92,
+      "views": 0,
+      "live": 1,
+      "filler": {},
+      "first": 4554816
+    },
+    "SAMPLER_OUTPUT": {
+      "rho": 13,
+      "columns": 23,
+      "extent": 188416,
+      "views": 0,
+      "live": 7680,
+      "filler": {
+        "v": 0
+      },
+      "first": 2375680
+    },
+    "PK": {
+      "rho": 14,
+      "columns": 1,
+      "extent": 16384,
+      "live": 15616,
+      "first": 2359296
+    },
+    "MESSAGE": {
+      "rho": 8,
+      "columns": 1,
+      "extent": 256,
+      "live": 256,
+      "first": 4060160
+    },
+    "SIGNATURE": {
+      "rho": 15,
+      "columns": 1,
+      "extent": 32768,
+      "live": 26472,
+      "first": 1048576
+    },
+    "MU": {
+      "rho": 9,
+      "columns": 1,
+      "extent": 512,
+      "live": 320,
+      "first": 3211776
+    },
+    "DIGITS": {
+      "rho": 13,
+      "columns": 1,
+      "extent": 8192,
+      "live": 6144,
+      "first": 2564096
+    }
+  },
+  "keccak": {
+    "matrix": 180,
+    "blocks": {
+      "tr": 15,
+      "mu": 1,
+      "challenge": 7,
+      "ball": 2,
+      "leaf": 16,
+      "node": 1
+    },
+    "nonmatrix": 42,
+    "signature": 205,
+    "live": 222,
+    "slots": 256,
+    "heads": 36,
+    "head_slots": 64,
+    "output_start": 2048,
+    "terminal_words": 900,
+    "terminal_capacity": 3584,
+    "lane_starts": [
+      0,
+      6400,
+      12800,
+      16384
+    ],
+    "matrix_mask": "8*s+j for s<streams and j<6",
+    "other_mask": "8*(i//2)+6+i%2 for i<nonmatrix",
+    "filler": "Zero input, compute all rounds and use the actual output"
+  },
+  "pointwise": {
+    "inputs": 326,
+    "words": 14,
+    "ports": {
+      "public_one": {
+        "start": 0,
+        "width": 1
+      },
+      "A0": {
+        "start": 1,
+        "width": 23
+      },
+      "A1": {
+        "start": 24,
+        "width": 23
+      },
+      "A2": {
+        "start": 47,
+        "width": 23
+      },
+      "A3": {
+        "start": 70,
+        "width": 23
+      },
+      "A4": {
+        "start": 93,
+        "width": 23
+      },
+      "Z0": {
+        "start": 116,
+        "width": 23
+      },
+      "Z1": {
+        "start": 139,
+        "width": 23
+      },
+      "Z2": {
+        "start": 162,
+        "width": 23
+      },
+      "Z3": {
+        "start": 185,
+        "width": 23
+      },
+      "Z4": {
+        "start": 208,
+        "width": 23
+      },
+      "C": {
+        "start": 231,
+        "width": 23
+      },
+      "T": {
+        "start": 254,
+        "width": 23
+      },
+      "Y": {
+        "start": 277,
+        "width": 23
+      },
+      "K": {
+        "start": 300,
+        "width": 26
+      }
+    },
+    "live": 1536,
+    "size": 2048,
+    "filler": {
+      "A": 0,
+      "Z": 0,
+      "C": 0,
+      "T": 0,
+      "Y": 0,
+      "K": 8380417
+    },
+    "products": 9216,
+    "min_quotient": 1,
+    "rule": "Zero operands require the shifted quotient q"
+  },
+  "members": [
+    [
+      0,
+      1,
+      2,
+      3,
+      4,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    [
+      17
+    ]
+  ],
+  "family_logs": [
+    14,
+    13,
+    10,
+    11
+  ],
+  "matrix": {
+    "stride": 512,
+    "candidates": 336,
+    "required": 256,
+    "filler": 8380417
+  },
+  "factors": [
+    [
+      "MATRIX_SAMPLING",
+      "u<336 and stream<k*l",
+      "em",
+      "v",
+      "ord",
+      "stream",
+      1
+    ],
+    [
+      "CHALLENGE_SAMPLING",
+      "u<264",
+      "eff",
+      "y",
+      "n",
+      0,
+      2
+    ],
+    [
+      "HINT_DECODING",
+      "slot<hint_limit",
+      "active",
+      "y",
+      "poly",
+      0,
+      3
+    ],
+    [
+      "SAMPLER_OUTPUT",
+      "stream<k*l",
+      1,
+      "v",
+      "index",
+      "stream",
+      1
+    ],
+    [
+      "SAMPLE_INDICES",
+      "rank<tau",
+      1,
+      "J",
+      "rank",
+      0,
+      2
+    ],
+    [
+      "ROUNDING",
+      "poly<k",
+      "h",
+      "index",
+      "poly",
+      0,
+      3
+    ]
+  ],
+  "factor_masks": [
+    {
+      "count": 30,
+      "stride": 512,
+      "take": 336
+    },
+    {
+      "count": 1,
+      "stride": 512,
+      "take": 264
+    },
+    {
+      "count": 1,
+      "stride": 128,
+      "take": 55
+    },
+    {
+      "count": 1,
+      "stride": 8192,
+      "take": 7680
+    },
+    {
+      "count": 1,
+      "stride": 64,
+      "take": 49
+    },
+    {
+      "count": 1,
+      "stride": 2048,
+      "take": 1536
+    }
+  ],
+  "shifts": [
+    0,
+    23,
+    32,
+    37,
+    40
+  ],
+  "product_logs": [
+    14,
+    9,
+    7,
+    13,
+    6,
+    11
+  ],
+  "hint_packet": [
+    [
+      0,
+      0,
+      "e",
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      "e",
+      1,
+      1
+    ],
+    [
+      0,
+      2,
+      "e",
+      2,
+      2
+    ],
+    [
+      0,
+      3,
+      "e",
+      3,
+      3
+    ],
+    [
+      0,
+      4,
+      "e",
+      4,
+      4
+    ],
+    [
+      0,
+      5,
+      "e",
+      5,
+      5
+    ],
+    [
+      0,
+      6,
+      "e",
+      6,
+      6
+    ],
+    [
+      0,
+      7,
+      "e",
+      7,
+      7
+    ],
+    [
+      0,
+      8,
+      "e",
+      8,
+      8
+    ],
+    [
+      0,
+      9,
+      "e",
+      9,
+      9
+    ],
+    [
+      0,
+      10,
+      "e",
+      10,
+      10
+    ],
+    [
+      0,
+      11,
+      "e",
+      11,
+      11
+    ],
+    [
+      0,
+      12,
+      "e",
+      12,
+      12
+    ],
+    [
+      0,
+      13,
+      "e",
+      13,
+      13
+    ],
+    [
+      0,
+      14,
+      "e",
+      14,
+      14
+    ],
+    [
+      0,
+      15,
+      "e",
+      15,
+      15
+    ],
+    [
+      0,
+      16,
+      "e",
+      16,
+      16
+    ],
+    [
+      0,
+      17,
+      "e",
+      17,
+      17
+    ],
+    [
+      0,
+      18,
+      "e",
+      18,
+      18
+    ],
+    [
+      0,
+      19,
+      "e",
+      19,
+      19
+    ],
+    [
+      0,
+      20,
+      "e",
+      20,
+      20
+    ],
+    [
+      0,
+      21,
+      "e",
+      21,
+      21
+    ],
+    [
+      0,
+      22,
+      "e",
+      22,
+      22
+    ],
+    [
+      0,
+      23,
+      "e",
+      23,
+      23
+    ],
+    [
+      0,
+      24,
+      "e",
+      24,
+      24
+    ],
+    [
+      0,
+      25,
+      "e",
+      25,
+      25
+    ],
+    [
+      0,
+      26,
+      "e",
+      26,
+      26
+    ],
+    [
+      0,
+      27,
+      "e",
+      27,
+      27
+    ],
+    [
+      0,
+      28,
+      "e",
+      28,
+      28
+    ],
+    [
+      0,
+      29,
+      "e",
+      29,
+      29
+    ],
+    [
+      0,
+      30,
+      "e",
+      30,
+      30
+    ],
+    [
+      0,
+      31,
+      "e",
+      31,
+      31
+    ],
+    [
+      0,
+      32,
+      "e",
+      32,
+      32
+    ],
+    [
+      0,
+      33,
+      "e",
+      33,
+      33
+    ],
+    [
+      0,
+      34,
+      "e",
+      34,
+      34
+    ],
+    [
+      0,
+      35,
+      "e",
+      35,
+      35
+    ],
+    [
+      0,
+      36,
+      "e",
+      36,
+      36
+    ],
+    [
+      0,
+      37,
+      "e",
+      37,
+      37
+    ],
+    [
+      0,
+      38,
+      "e",
+      38,
+      38
+    ],
+    [
+      0,
+      39,
+      "e",
+      39,
+      39
+    ],
+    [
+      0,
+      40,
+      "e",
+      40,
+      40
+    ],
+    [
+      0,
+      41,
+      "e",
+      41,
+      41
+    ],
+    [
+      0,
+      42,
+      "e",
+      42,
+      42
+    ],
+    [
+      0,
+      43,
+      "e",
+      43,
+      43
+    ],
+    [
+      0,
+      44,
+      "e",
+      44,
+      44
+    ],
+    [
+      0,
+      45,
+      "e",
+      45,
+      45
+    ],
+    [
+      0,
+      46,
+      "e",
+      46,
+      46
+    ],
+    [
+      0,
+      47,
+      "e",
+      47,
+      47
+    ],
+    [
+      0,
+      48,
+      "sb",
+      0,
+      -1
+    ],
+    [
+      0,
+      49,
+      "sb",
+      1,
+      -2
+    ],
+    [
+      0,
+      50,
+      "sb",
+      2,
+      -3
+    ],
+    [
+      0,
+      51,
+      "sb",
+      3,
+      -4
+    ],
+    [
+      0,
+      52,
+      "sb",
+      4,
+      -5
+    ],
+    [
+      0,
+      53,
+      "sb",
+      5,
+      -6
+    ],
+    [
+      0,
+      54,
+      "sb",
+      6,
+      -7
+    ],
+    [
+      0,
+      55,
+      "sb",
+      7,
+      -8
+    ],
+    [
+      0,
+      56,
+      "nz",
+      0,
+      -9
+    ],
+    [
+      0,
+      57,
+      "y",
+      0,
+      48
+    ],
+    [
+      0,
+      58,
+      "y",
+      1,
+      49
+    ],
+    [
+      0,
+      59,
+      "y",
+      2,
+      50
+    ],
+    [
+      0,
+      60,
+      "y",
+      3,
+      51
+    ],
+    [
+      0,
+      61,
+      "y",
+      4,
+      52
+    ],
+    [
+      0,
+      62,
+      "y",
+      5,
+      53
+    ],
+    [
+      0,
+      63,
+      "y",
+      6,
+      54
+    ],
+    [
+      1,
+      0,
+      "y",
+      7,
+      55
+    ],
+    [
+      1,
+      1,
+      "py",
+      0,
+      56
+    ],
+    [
+      1,
+      2,
+      "py",
+      1,
+      57
+    ],
+    [
+      1,
+      3,
+      "py",
+      2,
+      58
+    ],
+    [
+      1,
+      4,
+      "py",
+      3,
+      59
+    ],
+    [
+      1,
+      5,
+      "py",
+      4,
+      60
+    ],
+    [
+      1,
+      6,
+      "py",
+      5,
+      61
+    ],
+    [
+      1,
+      7,
+      "py",
+      6,
+      62
+    ],
+    [
+      1,
+      8,
+      "py",
+      7,
+      63
+    ]
+  ],
+  "limb_bits": [
+    64,
+    9
+  ],
+  "padding": "e9e0dad3c64fc608bfe7168588f668c26c8ee48f3eacd456ffaed3c48fb19113",
+  "tags": [
+    "dsa65/leaf/r",
+    "dsa65/leaf/p"
+  ],
+  "record_cells": 127,
+  "leaf_cells": 128,
+  "round_bits": [
+    5,
+    19
+  ],
+  "rules": {
+    "batch": "Use signed padding at and above count, bind padding label and position",
+    "matrix": "After candidate 335 reject q and carry the count. Reset on each new stream",
+    "challenge": "Rank equals tau so the done flag disables emission",
+    "sparse": "Use the final cells and their cell zero view. Link next only below tau",
+    "hints": "Keep endpoints and public slot bits. At or beyond the limit active is false",
+    "rounding": "The adjusted zero residue has remainder gamma2 minus one",
+    "response": "Encoded gamma1 decodes to zero",
+    "sampler": "Zero is a residue. Do not read a missing stream",
+    "factors": "Apply both public mask and selector, otherwise contribute one",
+    "butterfly": "Pad member lists to binary size with zero rows and flags, keep public selectors",
+    "tail": "Zero unused raw, terminal, partial word and spare bits"
+  },
+  "dimensions": [
+    16,
+    15,
+    15,
+    15,
+    13,
+    20,
+    19,
+    14,
+    19,
+    18,
+    12,
+    12,
+    6,
+    15,
+    11,
+    6,
+    9,
+    11,
+    2
+  ],
+  "row_log_max": 14,
+  "draw_dimension": 20,
+  "matrix_index_max": 485878,
+  "row_openings": 645,
+  "linear_items": 715,
+  "retained_bits": 2067868,
+  "raw_bits": 58112,
+  "bits": 4554908,
+  "words": 71171,
+  "base": 17,
+  "spare_bits": 3833700,
+  "opening": {
+    "min_depth": 4,
+    "max_depth": 23,
+    "max_count": 8388608,
+    "stack_log_max": 40,
+    "live_lanes": 35,
+    "zero_lanes": 29,
+    "zero_limit_exclusive": 32,
+    "lane_words": 2048,
+    "rate_selector": 1,
+    "depth_count": 20,
+    "level_stride": 9,
+    "rate_stride": 180,
+    "max_columns": 34,
+    "residual_log_max": 5,
+    "path_capacity": 60,
+    "query_windows": 39,
+    "position_capacity": 484,
+    "position_ends": [
+      355,
+      353,
+      356,
+      371,
+      382,
+      380,
+      381,
+      391,
+      385,
+      379,
+      422,
+      433,
+      428,
+      428,
+      434,
+      450,
+      451,
+      452,
+      462,
+      484
+    ],
+    "query_offsets": [
+      0,
+      484,
+      968,
+      1452
+    ],
+    "fold_offsets": [
+      0,
+      6,
+      10,
+      14,
+      18,
+      22,
+      26,
+      30,
+      34,
+      38
+    ],
+    "vanish_prefix_lengths": [
+      1,
+      3,
+      6,
+      10,
+      15,
+      21,
+      28,
+      36,
+      45,
+      55,
+      66,
+      78,
+      91,
+      105,
+      120,
+      136,
+      153,
+      171,
+      190,
+      210,
+      231,
+      253,
+      276,
+      300,
+      325,
+      351,
+      378,
+      406,
+      435,
+      465,
+      496,
+      528,
+      561,
+      595,
+      630
+    ]
+  }
+}

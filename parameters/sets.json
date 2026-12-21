@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sets": {
+    "44": {
+      "q": 8380417, "n": 256, "d": 13, "zeta": 1753,
+      "k": 4, "l": 4, "eta": 2, "tau": 39, "lambda_bits": 128,
+      "gamma1": 131072, "gamma2": 95232, "hint_limit": 80
+    },
+    "65": {
+      "q": 8380417, "n": 256, "d": 13, "zeta": 1753,
+      "k": 6, "l": 5, "eta": 4, "tau": 49, "lambda_bits": 192,
+      "gamma1": 524288, "gamma2": 261888, "hint_limit": 55
+    },
+    "87": {
+      "q": 8380417, "n": 256, "d": 13, "zeta": 1753,
+      "k": 8, "l": 7, "eta": 2, "tau": 60, "lambda_bits": 256,
+      "gamma1": 524288, "gamma2": 261888, "hint_limit": 75
+    }
+  }
+}

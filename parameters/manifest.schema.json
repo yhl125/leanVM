@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ML-DSA generation manifest for one parameter set",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "set_id", "fips_inputs", "physical_layout", "consumers"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "set_id": {"enum": [44, 65, 87]},
+    "fips_inputs": {
+      "description": "Must equal the selected row of sets.json.",
+      "type": "object",
+      "required": ["q", "n", "d", "zeta", "k", "l", "eta", "tau", "lambda_bits", "gamma1", "gamma2", "hint_limit"],
+      "maxProperties": 12,
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    },
+    "physical_layout": {
+      "description": "Reserved for generated layout fields.",
+      "type": "object"
+    },
+    "consumers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["inputs", "outputs"],
+        "properties": {
+          "inputs": {"$ref": "#/$defs/hashes"},
+          "outputs": {"$ref": "#/$defs/hashes"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hashes": {
+      "description": "File paths mapped to lowercase SHA-256 digests.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64}
+    }
+  }
+}

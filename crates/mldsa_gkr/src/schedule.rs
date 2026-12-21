@@ -1,4 +1,5 @@
 use crate::Error;
+pub use crate::entry::preflight as preflight_set;
 
 const SCALAR_BYTES: usize = size_of::<primitives::field::F192>();
 
@@ -154,6 +155,9 @@ impl Preflight {
     }
 
     pub(crate) fn whir_config(self) -> verifier::WhirConfig {
+        if self.stack_log == 17 + self.depth {
+            return crate::entry::config(self);
+        }
         verifier::WhirConfig {
             folds: self.levels.iter().map(|level| level.folds).collect(),
             log_inv_rates: self.levels.iter().map(|level| level.rate).collect(),

@@ -202,3 +202,12 @@ mod tests {
         );
     }
 }
+
+pub mod sets;
+#[path = "sets/kernels/mod.rs"]
+#[allow(dead_code)]
+pub mod kernels;
+#[path = "sets/linear/mod.rs"]
+pub mod set_linear;
+#[path = "sets/entry/mod.rs"]
+pub mod entry;

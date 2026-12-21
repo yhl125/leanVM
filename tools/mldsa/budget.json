@@ -1,0 +1,223 @@
+{
+  "outer_units": 15959808721184167654,
+  "allocated_units": 18086456245791355995,
+  "front_budget_44": {
+    "product_beta": [
+      155,
+      1
+    ],
+    "product_normalized": [
+      190,
+      3285
+    ],
+    "product_y": [
+      192,
+      201
+    ],
+    "row_mix": [
+      183,
+      1
+    ],
+    "row_round": [
+      190,
+      38
+    ],
+    "keccak_instance": [
+      187,
+      1
+    ],
+    "keccak_lanes_segment": [
+      189,
+      1
+    ],
+    "keccak_rmfe": [
+      185,
+      12
+    ],
+    "keccak_pack_segment": [
+      190,
+      336
+    ],
+    "keccak_position": [
+      190,
+      132
+    ],
+    "keccak_beta_gamma": [
+      190,
+      12
+    ],
+    "keccak_step": [
+      191,
+      31
+    ],
+    "keccak_slot": [
+      191,
+      6
+    ],
+    "linear_mix": [
+      182,
+      1
+    ],
+    "linear_round": [
+      191,
+      46
+    ],
+    "butterfly8_start": [
+      186,
+      1
+    ],
+    "butterfly8_rmfe": [
+      185,
+      8
+    ],
+    "butterfly8_pack": [
+      190,
+      264
+    ],
+    "butterfly8_position": [
+      190,
+      62
+    ],
+    "butterfly8_beta": [
+      191,
+      8
+    ],
+    "butterfly8_selector": [
+      190,
+      10
+    ],
+    "butterfly4_start": [
+      186,
+      1
+    ],
+    "butterfly4_rmfe": [
+      185,
+      8
+    ],
+    "butterfly4_pack": [
+      190,
+      256
+    ],
+    "butterfly4_position": [
+      190,
+      62
+    ],
+    "butterfly4_beta": [
+      191,
+      8
+    ],
+    "butterfly4_selector": [
+      190,
+      10
+    ],
+    "butterfly1_start": [
+      186,
+      1
+    ],
+    "butterfly1_rmfe": [
+      185,
+      8
+    ],
+    "butterfly1_pack": [
+      190,
+      240
+    ],
+    "butterfly1_position": [
+      190,
+      62
+    ],
+    "butterfly1_beta": [
+      191,
+      8
+    ],
+    "butterfly1_selector": [
+      190,
+      10
+    ],
+    "pointwise_start": [
+      186,
+      1
+    ],
+    "pointwise_rmfe": [
+      185,
+      13
+    ],
+    "pointwise_pack": [
+      190,
+      390
+    ],
+    "pointwise_position": [
+      190,
+      113
+    ],
+    "pointwise_beta": [
+      191,
+      13
+    ]
+  },
+  "layouts": {
+    "65": {
+      "layer_widths": {
+        "butterfly": [
+          128,
+          167,
+          227,
+          234,
+          236,
+          236,
+          194,
+          146,
+          74
+        ],
+        "pointwise": [
+          398,
+          3428,
+          1311,
+          897,
+          620,
+          430,
+          302,
+          217,
+          161,
+          127,
+          103,
+          91,
+          51
+        ]
+      },
+      "constraints": 465
+    },
+    "87": {
+      "layer_widths": {
+        "butterfly": [
+          128,
+          167,
+          227,
+          234,
+          236,
+          236,
+          194,
+          146,
+          74
+        ],
+        "pointwise": [
+          514,
+          4554,
+          1732,
+          1173,
+          800,
+          547,
+          381,
+          271,
+          194,
+          146,
+          115,
+          95,
+          87,
+          51
+        ]
+      },
+      "constraints": 513
+    }
+  }
+}

@@ -1,7 +1,13 @@
-Q, G = 8380417, 95232
+from pathlib import Path
+from runpy import run_path
+
+derive = run_path(str(Path(__file__).resolve().parents[3] / "parameters" / "derive.py"))["derive"]
+
 
 class Row:
-    def __init__(self): self.ncol = 0; self.npub = 0; self.ands = []; self.zeros = []; self.zprods = []; self.pubsel = []
+    def __init__(self, set_id=44):
+        self.p = derive(set_id)
+        self.ncol = 0; self.npub = 0; self.ands = []; self.zeros = []; self.zprods = []; self.pubsel = []
     def pub(self, n): self.npub += n; return [(frozenset([-(self.npub - n + k) - 1]), 0) for k in range(n)]
     def col(self): self.ncol += 1; return (frozenset([self.ncol - 1]), 0)
     def inp(self, n): return [self.col() for _ in range(n)]
@@ -29,11 +35,11 @@ class Row:
         return self.add(xs, [self.bit_not(y) for y in ys], self.c(1))
     def mux(self, sel, hi, lo): return [self.bit_xor(l, self.bit_and(sel, self.bit_xor(h, l))) for h, l in zip(hi, lo)]
     def csubq(self, v):                                  # 24-bit v < 2q  ->  v mod q
-        d, ge = self.sub(v, self.cb(Q, 24)); return self.mux(ge, d[:23], v[:23])
+        d, ge = self.sub(v, self.cb(self.p.q, 24)); return self.mux(ge, d[:23], v[:23])
     def addq(self, a, t): u, c = self.add(a, t); return self.csubq(u + [c])
     def subq(self, a, t):
         d, ge = self.sub(a, t); lt = self.bit_not(ge)
-        return self.add(d, [lt if (Q >> k) & 1 else self.c(0) for k in range(23)])[0]
+        return self.add(d, [lt if (self.p.q >> k) & 1 else self.c(0) for k in range(23)])[0]
     def mul(self, xs, ys):
         acc = [self.c(0)] * (len(xs) + len(ys))
         for i in range(len(ys)):
@@ -61,8 +67,8 @@ def csa(R, p, q, r, n):
     for k in range(n):
         u, v = R.fa(*[(t[k] if k < len(t) else R.c(0)) for t in (p, q, r)]); s.append(u); c.append(v)
     return s, c
-def BF():        # public columns PT[w][d][m] = bit m of (d * zeta * 16^w mod q); zeta = ZETAS[2^s + (m_row >> (7-s))]
-    R = Row(); a = R.inp(23); b = R.inp(23); S = []
+def BF(set_id=44):        # public columns PT[w][d][m] = bit m of (d * zeta * 16^w mod q); zeta = ZETAS[2^s + (m_row >> (7-s))]
+    R = Row(set_id); a = R.inp(23); b = R.inp(23); S = []
     for w in range(6):
         oh = onehot4(R, b[4 * w:4 * w + 4]) if w < 5 else onehot3(R, b[20:23])
         Sw = R.inp(23); R.pubsel.append((w, oh, Sw)); S.append(Sw)   # constraint Sw[m] + sum_d oh[d]*PT[w][d][m] = 0
@@ -73,65 +79,101 @@ def BF():        # public columns PT[w][d][m] = bit m of (d * zeta * 16^w mod q)
     u, cu = R.add(lo[13:], hi); f, _ = R.sub(lo[:13] + u + [cu], hi)
     t = R.csubq(f)
     return R, dict(a=a, b=b, S=S, ap=R.addq(a, t), bp=R.subq(a, t))
-def POINTWISE():        # q^2 + sum_j A_j Z_j + (K << 13) == C*T + Y + (K << 23) + K   over 50 bits
-    R = Row(); A = [R.inp(23) for _ in range(4)]; Z = [R.inp(23) for _ in range(4)]
+def POINTWISE(set_id=44):        # q^2 + sum_j A_j Z_j + (K << 13) == C*T + Y + (K << 23) + K   over 50 bits
+    R = Row(set_id); A = [R.inp(23) for _ in range(R.p.l)]; Z = [R.inp(23) for _ in range(R.p.l)]
     C = R.inp(23); T = R.inp(23); Y = R.inp(23); K = R.inp(26); z = R.c(0)
-    lhs = R.cb(Q * Q, 50)
-    for j in range(4): lhs, _ = R.add(lhs, R.mul(A[j], Z[j]) + [z] * 4)
+    lhs = R.cb(R.p.q ** 2, 50)
+    for j in range(R.p.l): lhs, _ = R.add(lhs, R.mul(A[j], Z[j]) + [z] * 4)
     lhs, _ = R.add(lhs, [z] * 13 + K + [z] * 11)
     rhs, _ = R.add(R.mul(C, T) + [z] * 4, Y + [z] * 27)
     rhs, _ = R.add(rhs, [z] * 23 + K + [z]); rhs, _ = R.add(rhs, K + [z] * 24)
     for p, q in zip(lhs, rhs): R.zero(R.bit_xor(p, q))
     return R, dict(A=A, Z=Z, C=C, T=T, Y=Y, K=K)
-def ROUNDING():        # r canonical; t = floor((r+G-1)/2G); v = remainder; digit = UseHint(h, r)
-    R = Row(); r = R.inp(23); h = R.inp(1)[0]; t = R.inp(6); v = R.inp(18); z = R.c(0)
-    R.zero(R.sub(r + [z], R.cb(Q, 24))[1])                                   # r < q
+def ROUNDING(set_id=44):        # r canonical; t = floor((r+G-1)/2G); v = remainder; digit = UseHint(h, r)
+    R = Row(set_id)
+    G, m = R.p.gamma2, R.p.m
+    tw, vw = m.bit_length(), (2 * G - 1).bit_length()
+    r = R.inp(23); h = R.col(); t = R.inp(tw); v = R.inp(vw); z = R.c(0)
+    R.zero(R.sub(r + [z], R.cb(R.p.q, 24))[1])                                   # r < q
     lhs, lc = R.add(r, R.cb(G - 1, 23)); acc = [z] * 24
-    for sh in (11, 13, 14, 15, 17): acc, _ = R.add(acc, [z] * sh + t + [z] * (18 - sh))
-    rhs, _ = R.add(acc, v + [z] * 6)
+    if set_id == 44:
+        for sh in range(vw):
+            if (2 * G >> sh) & 1:
+                acc, _ = R.add(acc, [z] * sh + t + [z] * (24 - tw - sh))
+    else:
+        # 2G has consecutive set bits. Subtraction keeps both operands in 24 bits.
+        lo = (2 * G & -(2 * G)).bit_length() - 1
+        assert 2 * G == (1 << vw) - (1 << lo) and tw + vw == 24
+        acc, _ = R.sub([z] * vw + t, [z] * lo + t)
+    rhs, _ = R.add(acc, v + [z] * (24 - vw))
     for p, q in zip(lhs + [lc], rhs): R.zero(R.bit_xor(p, q))                      # r + G - 1 == 2G*t + v
-    R.zero(R.sub(v, R.cb(2 * G, 18))[1])                                     # v < 2G
-    pos0 = R.sub(v, R.cb(G, 18))[1]                                          # v >= G  <=>  r0 > 0 (t < 44)
+    R.zero(R.sub(v, R.cb(2 * G, vw))[1])                                     # v < 2G
+    pos0 = R.sub(v, R.cb(G, vw))[1]                                          # v >= G  <=>  r0 > 0 (t < m)
+    if set_id != 44:
+        # The low bits reduce t modulo m. At t=m the exceptional low digit is nonpositive.
+        assert m == 1 << R.p.w_bits
+        high = t[:R.p.w_bits]
+        pos = R.bit_and(pos0, R.bit_not(t[-1]))
+        one = R.cb(1, len(high))
+        up, down = R.add(high, one)[0], R.sub(high, one)[0]
+        return R, dict(r=r, h=h, t=t, v=v, digit=R.mux(h, R.mux(pos, up, down), high))
+    # Preserve the legacy factorizations and column order.
     e44 = R.bit_and(R.bit_and(t[2], t[3]), R.bit_and(t[5], R.bit_not(t[4])))
-    r1 = [R.bit_xor(tb, e44) if (44 >> k) & 1 else tb for k, tb in enumerate(t)]
+    r1 = [R.bit_xor(tb, e44) if (m >> k) & 1 else tb for k, tb in enumerate(t)]
     pos = R.bit_and(pos0, R.bit_not(e44))
-    inc, _ = R.add(r1, R.cb(1, 6))
+    inc, _ = R.add(r1, R.cb(1, tw))
     w43 = R.bit_and(R.bit_and(R.bit_and(r1[0], r1[1]), R.bit_and(r1[3], r1[5])), R.bit_and(R.bit_not(r1[2]), R.bit_not(r1[4])))
-    up = [R.bit_xor(b, w43) if (44 >> k) & 1 else b for k, b in enumerate(inc)]
-    dec, _ = R.sub(r1, R.cb(1, 6))
+    up = [R.bit_xor(b, w43) if (m >> k) & 1 else b for k, b in enumerate(inc)]
+    dec, _ = R.sub(r1, R.cb(1, tw))
     zero = R.bit_and(R.bit_and(R.bit_and(R.bit_not(r1[0]), R.bit_not(r1[1])), R.bit_and(R.bit_not(r1[2]), R.bit_not(r1[3]))), R.bit_and(R.bit_not(r1[4]), R.bit_not(r1[5])))
-    down = [R.bit_xor(b, zero) if (20 >> k) & 1 else b for k, b in enumerate(dec)]
+    down = [R.bit_xor(b, zero) if (((1 << tw) - m) >> k) & 1 else b for k, b in enumerate(dec)]
     return R, dict(r=r, h=h, t=t, v=v, digit=R.mux(h, R.mux(pos, up, down), r1))
-def RESPONSE():        # f = 18-bit field; z = 2^17 - f; zc = z mod q; |z| <= 130993  <=>  79 <= f <= 262065
-    R = Row(); f = R.inp(18)
-    zc = R.csubq(R.sub(R.cb(Q + (1 << 17), 24), f)[0])
-    R.zero(R.bit_not(R.sub(f, R.cb(79, 18))[1])); R.zero(R.sub(f, R.cb(262066, 18))[1])
+def RESPONSE(set_id=44):
+    R = Row(set_id)
+    p = R.p
+    f = R.inp(p.z_bits)
+    zc = R.csubq(R.sub(R.cb(p.q + p.gamma1, 24), f)[0])
+    R.zero(R.bit_not(R.sub(f, R.cb(p.beta + 1, p.z_bits))[1]))
+    R.zero(R.sub(f, R.cb(2 * p.gamma1 - p.beta, p.z_bits))[1])
     return R, dict(f=f, zc=zc)
-def MATRIX_SAMPLING():        # public mask act(u) = [u < 336]; leaf uses act * em
-    R = Row(); v = R.inp(23); o = R.inp(9)
-    acc = R.bit_not(R.sub(v + [R.c(0)], R.cb(Q, 24))[1]); em = R.bit_and(acc, R.bit_not(o[8]))
+def MATRIX_SAMPLING(set_id=44):        # public mask act(u) = [u < 336]; leaf uses act * em
+    R = Row(set_id); v = R.inp(23); o = R.inp(9)
+    acc = R.bit_not(R.sub(v + [R.c(0)], R.cb(R.p.q, 24))[1]); em = R.bit_and(acc, R.bit_not(o[8]))
     return R, dict(v=v, ord=o, em=em, nxt=R.add(o, [acc])[0])
-def CHALLENGE_SAMPLING():        # public mask act(u) = [u < 264]; leaf uses act * eff
-    R = Row(); y = R.inp(8); n = R.inp(6)
-    le = R.sub(R.add(n + [R.c(0)] * 2, R.cb(217, 8))[0], y)[1]              # y <= 217 + n
-    done = R.bit_and(R.bit_and(R.bit_and(n[0], n[1]), R.bit_and(n[2], n[5])), R.bit_and(R.bit_not(n[3]), R.bit_not(n[4])))   # n == 39
+def CHALLENGE_SAMPLING(set_id=44):        # public mask act(u) = [u < 264]; leaf uses act * eff
+    R = Row(set_id); y = R.inp(8); n = R.inp(6)
+    le = R.sub(R.add(n + [R.c(0)] * 2, R.cb(R.p.n - R.p.tau, 8))[0], y)[1]
+    a, b, c, d, e, f = [v if R.p.tau >> i & 1 else R.bit_not(v) for i, v in enumerate(n)]
+    done = R.bit_and(R.bit_and(R.bit_and(a, b), R.bit_and(c, f)), R.bit_and(d, e))
     eff = R.bit_and(le, R.bit_not(done))
     return R, dict(y=y, n=n, eff=eff, nxt=R.add(n, [eff])[0])
-def HINT_ENDPOINTS():        # one row per position: endpoints e0 <= e1 <= e2 <= e3 <= 80
-    R = Row(); e = [R.inp(8) for _ in range(4)]
-    for k in range(3): R.zero(R.bit_not(R.sub(e[k + 1], e[k])[1]))
-    R.zero(R.bit_not(R.sub(R.cb(80, 8), e[3])[1]))
+def HINT_ENDPOINTS(set_id=44):
+    R = Row(set_id)
+    e = [R.inp(8) for _ in range(R.p.k)]
+    for prev, end in zip(e, e[1:]):
+        R.zero(R.bit_not(R.sub(end, prev)[1]))
+    R.zero(R.bit_not(R.sub(R.cb(R.p.hint_limit, 8), e[-1])[1]))
     return R, dict(e=e)
-def HINT_DECODING(e, R=None):   # e: view of HINT_ENDPOINTS (4 x 8 forms). Public columns: sb = 8 bits of the slot index s; nz = [s != 0]
-    R = R or Row(); y = R.inp(8); py = R.inp(8); sb = R.pub(8); nz = R.pub(1)[0]
-    g = [R.sub(sb, e[k])[1] for k in range(4)]                               # g_k = [e_k <= s]
-    eq = [R.eqc(e[k], sb) for k in range(3)]
-    nf = R.bit_and(R.bit_and(R.bit_not(eq[0]), R.bit_not(eq[1])), R.bit_not(eq[2]))
-    active = R.bit_not(g[3]); an = R.bit_and(active, nf)
-    R.zprod(an, R.bit_and(nz, R.sub(py, y)[1]))                                    # s != 0, active, not first of its poly: py < y
-    for yb in y: R.zprod(g[3], yb)                                           # inactive slots hold zero
-    return R, dict(y=y, py=py, sb=sb, nz=nz, active=active, poly=[R.bit_xor(R.bit_xor(g[0], g[1]), g[2]), g[1]])
-def SPARSE_CHALLENGE(J, cj, s, R=None):   # J, cj, s: views of SAMPLE_INDICES. Public columns: kb = 8 bits of k; eqi = [n < 39 and k == 217 + n]
+def HINT_DECODING(e, R):
+    assert len(e) == R.p.k
+    y = R.inp(8); py = R.inp(8); sb = R.pub(8); nz = R.pub(1)[0]
+    g = [R.sub(sb, end)[1] for end in e]
+    eq = [R.eqc(end, sb) for end in e[:-1]]
+    nf = R.bit_not(eq[0])
+    for first in eq[1:]:
+        nf = R.bit_and(nf, R.bit_not(first))
+    active = R.bit_not(g[-1]); an = R.bit_and(active, nf)
+    R.zprod(an, R.bit_and(nz, R.sub(py, y)[1]))
+    for yb in y: R.zprod(g[-1], yb)
+    # On sorted endpoints each index bit toggles at multiples of its place value.
+    poly = []
+    for b in range((R.p.k - 1).bit_length()):
+        bit = R.c(0)
+        for j in range(1 << b, R.p.k, 1 << b):
+            bit = R.bit_xor(bit, g[j-1])
+        poly.append(bit)
+    return R, dict(y=y, py=py, sb=sb, nz=nz, active=active, poly=poly)
+def SPARSE_CHALLENGE(J, cj, s, R=None):   # J, cj, s: views of SAMPLE_INDICES. Public columns: kb = 8 bits of k; eqi = [rank < tau and k == n - tau + rank]
     R = R or Row(); cur = R.inp(2); kb = R.pub(8); eqi = R.pub(1)[0]; eqj = R.eqc(J, kb); nxt = []
     for x, new in ((0, R.bit_not(s)), (1, s)):
         mid = R.bit_xor(cur[x], R.bit_and(eqi, R.bit_xor(cur[x], cj[x])))
