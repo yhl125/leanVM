@@ -21,7 +21,7 @@ theorem raw_plane (a t : Nat) (aligned : a%64 = 0) :
   congr 1
   lia
 
-private theorem plane_1024 (base b : Nat) (a : Fin 1024) :
+theorem plane_1024 (base b : Nat) (a : Fin 1024) :
     planeBit g i base b a = plane g i (base+1024*b+a.val) := by
   by_cases h : (base+1024*b+a.val)/64 < 65536 <;> simp [planeBit, plane, localWord, h]
 

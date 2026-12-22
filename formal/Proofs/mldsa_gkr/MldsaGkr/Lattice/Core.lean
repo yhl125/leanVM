@@ -78,7 +78,7 @@ private theorem eval_matVec (A : Matrix) (Z : PolyVec l) (r : Fin 4) (f : Fin 25
     (congrArg (fun p : Rq => (ev p).get f) (getElem!_pos (A.get r) j.val j.isLt))
     (congrArg (fun p : Rq => (ev p).get f) (getElem!_pos Z j.val j.isLt))
 
-private theorem approx_frequency (ρ ctilde : Bytes) (z : IntPolyVec l) (t1 : IntPolyVec k)
+theorem approx_frequency (ρ ctilde : Bytes) (z : IntPolyVec l) (t1 : IntPolyVec k)
     (r : Fin 4) (f : Fin 256) :
     (ev ((wApprox ρ ctilde z t1).get r)).get f =
       (∑ j : Fin 4, (samples ρ r j).get f * (ev (toRq (z.get j))).get f) -

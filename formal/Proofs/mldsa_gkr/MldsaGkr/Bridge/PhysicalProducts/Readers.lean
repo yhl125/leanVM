@@ -3,10 +3,10 @@ import MldsaGkr.Bridge.PhysicalProducts.HintPorts
 namespace MldsaGkr.Bridge.PhysicalProducts
 open Records MatrixBinding MLDSA.Lemmas.ZEncoding MldsaGkr.Rows MldsaGkr.Lattice
 
-private theorem fin_range (n : Nat) : (List.finRange n).map Fin.val = List.range n := by
+theorem fin_range (n : Nat) : (List.finRange n).map Fin.val = List.range n := by
   apply List.ext_getElem <;> simp
 
-private theorem blocks {α} (n m : Nat) (f : Nat → Option α) :
+theorem blocks {α} (n m : Nat) (f : Nat → Option α) :
     (List.range (n*m)).filterMap f = (List.finRange n).flatMap fun k =>
       (List.range m).filterMap fun j => f (m*k.val+j) := by
   induction n with
@@ -45,7 +45,7 @@ private theorem stream_bound (r j : Fin 4) : MatrixRows.stream r j < 16 := by
 private theorem bits_lt (c : Nat → Bool) (w : Nat) {n : Nat} (h : 2^w ≤ n) :
     bitValue c w < n := Nat.lt_of_lt_of_le (bitValue_lt c w) h
 
-private theorem low_ord (c : Nat → Bool) :
+theorem low_ord (c : Nat → Bool) :
     MatrixRows.ord c % 256 = bitValue (fun b => c (23+b)) 8 := by
   have := bitValue_lt (fun b => c (23+b)) 8
   unfold MatrixRows.ord

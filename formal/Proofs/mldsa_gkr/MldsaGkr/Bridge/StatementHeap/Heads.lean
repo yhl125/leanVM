@@ -49,19 +49,19 @@ private theorem append_byte (a b : Wire) (i : Nat) (hi : i < (a ++ b).size) :
     (a ++ b)[i]! = if i < a.size then a[i]! else b[i-a.size]! := by
   exact SignatureHash.read_append a b i (by simpa only [Array.size_append] using hi)
 
-private theorem array_byte {a : Nat} (v : BytesN a) (i : Nat) (hi : i < a) :
+theorem array_byte {a : Nat} (v : BytesN a) (i : Nat) (hi : i < a) :
     v.toArray[i]! = v[i]! := by
   rw [getElem!_pos v.toArray i (by simpa using hi), getElem!_pos v i hi]
   rfl
 
-private theorem vector_byte {a b : Nat} (x : BytesN a) (y : BytesN b) (i : Nat) (hi : i < a+b) :
+theorem vector_byte {a b : Nat} (x : BytesN a) (y : BytesN b) (i : Nat) (hi : i < a+b) :
     (x ++ y)[i]! = if i < a then x[i]! else y[i-a]! := by
   rw [getElem!_pos (x ++ y) i hi, Vector.getElem_append]
   split <;> rename_i h
   · simp [h]
   · simp [getElem!_pos y (i-a) (by lia)]
 
-private theorem digest_byte (w : Nat → UInt64) (i : Nat) (hi : i < 32) :
+theorem digest_byte (w : Nat → UInt64) (i : Nat) (hi : i < 32) :
     (digestBytes w)[i]! = byteLE (w (i/8)) (i%8) := by
   rw [getElem!_pos (digestBytes w) i hi, digestBytes, Vector.getElem_ofFn]
 
@@ -92,7 +92,7 @@ theorem node_hash (left right : Nat → UInt64) :
     · exact congrArg₂ (fun a b => byteLE (left a) b) (by lia) (by lia)
     · exact congrArg₂ (fun a b => byteLE (right a) b) (by lia) (by lia)
 
-private theorem count_bytes (n : Shape) (cap : n.size ≤ 2^24) (j : Nat) (hj : j < 8) :
+theorem count_bytes (n : Shape) (cap : n.size ≤ 2^24) (j : Nat) (hj : j < 8) :
     byteLE (((2^32 * n.depth) ||| n.val).toUInt64) j =
       (le32 n.val ++ le32 n.depth)[j]! := by
   have hn : n.val < 2^32 := by have := n.count_le; lia

@@ -43,7 +43,7 @@ theorem rd_read_accept (rows : CommittedRounding) (i : Fin k) (j : Fin n) (r t v
   rw [← rd_primary primary]
   exact accept_read valid rfl
 
-private theorem value_bit (bs : List Bool) (i : Nat) : (value bs).testBit i = bs[i]! := by
+theorem value_bit (bs : List Bool) (i : Nat) : (value bs).testBit i = bs[i]! := by
   induction bs generalizing i with
   | nil => simp [value, getElem!_neg]
   | cons b bs ih =>

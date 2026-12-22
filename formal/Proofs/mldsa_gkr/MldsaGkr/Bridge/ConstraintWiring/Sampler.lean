@@ -63,7 +63,7 @@ private theorem matrix_rows (xa : ∀ r < 8192, RowAt g i .xa r)
       simpa only [Family.pins, hn, ↓reduceIte, prev, WireSource.read, rowCol, column, template,
         Table.primary, out, s, v] using eq
 
-private theorem sc_col (u) : BallChoices.scCol (wordView g) i u = rowCol g i .sc u := by
+theorem sc_col (u) : BallChoices.scCol (wordView g) i u = rowCol g i .sc u := by
   funext b
   exact raw_plane _ _ (by lia)
 

@@ -64,7 +64,7 @@ private theorem eqc_byte (xs ys : List Bool) (hx : xs.length = 8) (hy : ys.lengt
     | cons y ys =>
       cases x <;> cases y <;> simp_all +decide
 
-private theorem selector (x y e : Bool) :
+theorem selector (x y e : Bool) :
     x ^^^ (e &&& (x ^^^ y)) = (if e then y else x) := by
   cases x <;> cases y <;> cases e <;> rfl
 

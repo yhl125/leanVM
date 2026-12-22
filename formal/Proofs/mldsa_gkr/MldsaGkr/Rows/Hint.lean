@@ -95,7 +95,7 @@ private theorem valid_iff (raw : Bytes) :
       intro s hlo hhi
       apply (rows s (by lia)).1 <;> lia
 
-private theorem bucket_interval (raw : Bytes) (s : Nat) (i : Fin k) (h : Bounds raw) :
+theorem bucket_interval (raw : Bytes) (s : Nat) (i : Fin k) (h : Bounds raw) :
     ((if i.val = 0 then 0 else count raw (i.val-1)) ≤ s ∧ s < count raw i.val) ↔
       s < count raw 3 ∧ bucket raw s = i.val := by
   obtain ⟨ab,bc,cd,_⟩ := h

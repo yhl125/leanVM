@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Builds and checks the statement's three packages, `Spec`, `Security` and `Bridge`, and the six proof
-# projects under `Proofs/` (`fast`, `common`, `lean_vm`, `elf`, `lean_sig_asm`, `mldsa_gkr`) as .github/workflows/lean.yml
-# does, one after another, each in its own directory with its own manifest, then lean_vm against this
+# Builds and checks the statement's three packages, `Spec`, `Security` and `Bridge`, and the seven proof
+# projects under `Proofs/` (`fast`, `common`, `lean_vm`, `elf`, `lean_sig_asm`, `mldsa_gkr`, `inner_prover`),
+# one after another, each in its own directory with its own manifest, then lean_vm against this
 # repository's Rust (`leanvm`). The files derived from the guest are not committed: the first build that reads
 # them writes them (`regen-guest.sh`), so
 # `statement`, `lean_vm`, `leanvm` and `lean` need cargo; `lean_sig_asm` and `lean` need rustup, for the
 # pinned assembly (`Bridge/rustc/build.sh --check`). `lake build` at the root runs it.
 #
-#   ./check-all.sh [lean] [vectors] [statement] [common] [lean_vm] [elf] [lean_sig_asm] [mldsa_gkr] [leanvm]
-#   (default: all seven; `lean` is the first six, the first three built together first, and `vectors` is `leanvm`)
+#   ./check-all.sh [lean] [vectors] [statement] [common] [lean_vm] [elf] [lean_sig_asm] [mldsa_gkr] [inner_prover] [leanvm]
+#   (default: all eight; `lean` is the first seven, the first three built together first, and `vectors` is `leanvm`)
 #
 # The compiled checks and `lean` run under a virtual-memory cap of LEAN_VMEM_KB (default 40 GB);
 # `lake` itself cannot, as it reserves about 1 GB of address space per job: every build runs in
@@ -327,6 +327,38 @@ mldsa_gkr() {
     MldsaGkr.LeafFamily.family_selection
 }
 
+inner_prover() {
+  # The kernel reductions need the memory held by the preceding projects' checks.
+  wait_bg
+  no_escapes Proofs/inner_prover
+  lakefiles
+  export_guest
+  # An offline build can start with a populated Mathlib cache.
+  if [ ! -d Proofs/inner_prover/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib ]; then
+    cache_get Proofs/inner_prover
+  fi
+  build Proofs/inner_prover 'InnerProver'
+  local axioms_in=Proofs/inner_prover
+  axioms Proofs/inner_prover InnerProver.Stack.All \
+    MldsaGkr.Prover.stack_complete \
+    MldsaGkr.Prover.complete_B \
+    MldsaGkr.Prover.complete_A_batch \
+    MldsaGkr.Prover.complete_A \
+    MldsaGkr.Prover.RpmProof.trial_bounds \
+    MldsaGkr.Prover.bytes_accepted \
+    MldsaGkr.Prover.more_fuel \
+    MldsaGkr.Prover.Values.position_complete \
+    MldsaGkr.Prover.Pack.padding_valid \
+    MldsaGkr.Prover.Pack.padding_capped \
+    MldsaGkr.Prover.Pack.build_layout \
+    MldsaGkr.Prover.Pack.pack_complete \
+    MldsaGkr.Prover.Sponge.signed_dummy \
+    MldsaGkr.Prover.Sponge.record_sponge \
+    MldsaGkr.Prover.Sponge.sponge_complete \
+    MldsaGkr.Prover.Sponge.sponge_success_iff \
+    MldsaGkr.Prover.Sponge.hstack_iff
+}
+
 common() {
   no_escapes Proofs/fast
   no_escapes Proofs/common
@@ -619,16 +651,16 @@ prover_diff() {
   rm -rf "$pd"
 }
 
-# `lean`: the eight Lean projects; `vectors`: the checks against leanVM's Rust.
+# `lean`: the Lean projects; `vectors`: the checks against leanVM's Rust.
 projects=()
 for p in "$@"; do
   case $p in
-    lean) projects+=(together statement common lean_vm elf lean_sig_asm mldsa_gkr) ;;
+    lean) projects+=(together statement common lean_vm elf lean_sig_asm mldsa_gkr inner_prover) ;;
     vectors) projects+=(leanvm) ;;
     *) projects+=("$p") ;;
   esac
 done
-[ ${#projects[@]} -gt 0 ] || projects=(together statement common lean_vm elf lean_sig_asm mldsa_gkr leanvm)
+[ ${#projects[@]} -gt 0 ] || projects=(together statement common lean_vm elf lean_sig_asm mldsa_gkr inner_prover leanvm)
 # what the early build takes the early part of: the lean_vm builds and executables to come
 for p in "${projects[@]}"; do
   case $p in
@@ -639,7 +671,7 @@ for p in "${projects[@]}"; do
 done
 for p in "${projects[@]}"; do
   case $p in
-    together | statement | common | lean_vm | elf | lean_sig_asm | mldsa_gkr | leanvm) "$p" ;;
+    together | statement | common | lean_vm | elf | lean_sig_asm | mldsa_gkr | inner_prover | leanvm) "$p" ;;
     *) fail "unknown project $p" ;;
   esac
 done

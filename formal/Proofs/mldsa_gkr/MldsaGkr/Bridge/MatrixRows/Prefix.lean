@@ -19,7 +19,7 @@ def XSBytes {P : Nat} (g : Stack P) (p : Fin P) (ρ : Bytes) (r j : Fin 4) : Pro
 
 def candidate (t : Triple) := t.1.toNat + 256*t.2.1.toNat + 65536*(t.2.2.toNat%128)
 
-private theorem candidate_bits (t : Triple) (b : Nat) (hb : b < 23) :
+theorem candidate_bits (t : Triple) (b : Nat) (hb : b < 23) :
     (candidate t).testBit b = (byteAt t (b/8)).toNat.testBit (b%8) := by
   have hlo : t.1.toNat < 2^8 := t.1.toNat_lt
   have hmid : t.2.1.toNat < 2^8 := t.2.1.toNat_lt

@@ -1,0 +1,33 @@
+name = "inner_prover"
+defaultTargets = ["InnerProver"]
+
+[leanOptions]
+warningAsError = true
+autoImplicit = false
+relaxedAutoImplicit = false
+# Batteries' `unreachableTactic` and `unnecessarySeqFocus` linters, which run interpreted, replaced by
+# the core's compiled copies of them.
+weak.linter.unreachableTactic = false
+weak.linter.unnecessarySeqFocus = false
+linter.extra.unreachableTactic = true
+linter.extra.unnecessarySeqFocus = true
+
+[[require]]
+name = "spec"
+path = "../../Spec"
+
+[[require]]
+name = "security"
+path = "../../Security"
+
+[[require]]
+name = "lean-vm"
+path = "../lean_vm"
+
+[[require]]
+name = "mldsa_gkr"
+path = "../mldsa_gkr"
+
+[[lean_lib]]
+name = "InnerProver"
+globs = ["InnerProver.+"]

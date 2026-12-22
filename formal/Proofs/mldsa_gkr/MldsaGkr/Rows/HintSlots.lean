@@ -49,7 +49,7 @@ private theorem eqs_all (xs ys : List Bool) (h : xs.length = ys.length) :
       have hh : xs.length = ys.length := by simpa using h
       cases x <;> cases y <;> simp +decide [ih _ hh]
 
-private theorem eqc_bits (x y : Nat) (hx : x < 256) (hy : y < 256) :
+theorem eqc_bits (x y : Nat) (hx : x < 256) (hy : y < 256) :
     (eqc (bits x 8) (bits y 8)).eval = decide (x = y) := by
   let eqs := (bits x 8).zipWith (fun x y => ~~~(x ^^^ y)) (bits y 8)
   have hlen : eqs.length = 8 := by simp [eqs]

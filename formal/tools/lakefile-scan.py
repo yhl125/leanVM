@@ -139,6 +139,7 @@ REQUIRES = {
     "Proofs/common": ("Spec", "Security"),
     "Proofs/lean_vm": ("Spec", "Security"),
     "Proofs/mldsa_gkr": ("Spec", "Security"),
+    "Proofs/inner_prover": ("Spec", "Security"),
     "Proofs/lean_sig_asm": ("Spec", "Bridge"),
     "Proofs/elf": ("Bridge",),
 }
@@ -148,6 +149,7 @@ PREFIXES = {
     "Proofs/common": ("Common",),
     "Proofs/lean_vm": ("LeanVM", "LeanVMTests"),
     "Proofs/mldsa_gkr": ("MldsaGkr", "MLDSA", "Gadget", "Replay"),
+    "Proofs/inner_prover": ("InnerProver",),
     "Proofs/elf": ("Elf", "RustcIngest"),
     "Proofs/lean_sig_asm": ("Native", "NativeRustc", "NativeRustcArm", "NativeRustcX64", "SphincsAsm",
                             "SphincsAsmWitness", "XmssAsm", "XmssAsmWitness"),
