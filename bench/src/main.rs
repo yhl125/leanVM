@@ -26,15 +26,17 @@ fn run(cli: Cli) {
             xmss,
             sphincs,
             mldsa,
+            mldsa_set,
             blobs,
         } => {
-            benchmark::run_aggregation(xmss, sphincs, mldsa, blobs, cli.log_inv_rate, plan);
+            benchmark::run_aggregation(xmss, sphincs, mldsa, mldsa_set, blobs, cli.log_inv_rate, plan);
         }
         Command::Recursion {
             n,
             xmss_per_leaf,
             sphincs_per_leaf,
             mldsa_per_leaf,
+            mldsa_set,
             blobs_per_leaf,
             leaf_log_inv_rate,
         } => {
@@ -43,6 +45,7 @@ fn run(cli: Cli) {
                 xmss_per_leaf.unwrap_or(if mldsa_per_leaf == 0 { 900 } else { 0 }),
                 sphincs_per_leaf,
                 mldsa_per_leaf,
+                mldsa_set,
                 blobs_per_leaf,
                 leaf_log_inv_rate.unwrap_or(cli.log_inv_rate),
                 cli.log_inv_rate,
@@ -106,9 +109,12 @@ enum Command {
         /// leanSPHINCS signatures to aggregate.
         #[arg(long, default_value = "0")]
         sphincs: usize,
-        /// ML-DSA-44 signatures to aggregate.
+        /// ML-DSA signatures to aggregate.
         #[arg(long, default_value = "0")]
         mldsa: usize,
+        /// ML-DSA parameter set (44, 65 or 87).
+        #[arg(long, default_value = "44", value_parser = mldsa::parse_set)]
+        mldsa_set: aggregation::multiset::Set,
         /// Blobs in one LeanDA commitment (128 KiB each).
         #[arg(
             long,
@@ -122,15 +128,18 @@ enum Command {
         /// Number of child aggregates.
         #[arg(long, default_value = "2")]
         n: usize,
-        /// leanXMSS signatures in each child (900 by default, or 0 with ML-DSA-44).
+        /// leanXMSS signatures in each child (900 by default, or 0 with ML-DSA).
         #[arg(long)]
         xmss_per_leaf: Option<usize>,
         /// leanSPHINCS signatures in each child, on top of the leanXMSS ones.
         #[arg(long, default_value = "0")]
         sphincs_per_leaf: usize,
-        /// ML-DSA-44 signatures in each child.
+        /// ML-DSA signatures in each child.
         #[arg(long, default_value = "0")]
         mldsa_per_leaf: usize,
+        /// ML-DSA parameter set (44, 65 or 87).
+        #[arg(long, default_value = "44", value_parser = mldsa::parse_set)]
+        mldsa_set: aggregation::multiset::Set,
         /// Blobs in each child's LeanDA commitment. Use --xmss-per-leaf 0 for blobs alone.
         #[arg(
             long,

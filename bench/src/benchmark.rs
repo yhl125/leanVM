@@ -4,7 +4,8 @@
 
 use crate::mldsa;
 use aggregation::{
-    AggregateClaims, AggregateProof, CommonProof, OutputClaims, aggregate, aggregate_common, multiset::LocalClaims,
+    AggregateClaims, AggregateProof, CommonProof, OutputClaims, aggregate, aggregate_common,
+    multiset::{LocalClaims, Set},
     signers_cache,
 };
 use bench_harness::{Plan, Timing};
@@ -75,8 +76,8 @@ fn matrix(blobs: &[lean_da::Blob]) -> Option<lean_da::BlobMatrix> {
 }
 
 /// Format the signature counts included in a leaf.
-fn describe(xmss: usize, sphincs: usize, mldsa: usize) -> String {
-    [(xmss, "leanXMSS"), (sphincs, "leanSPHINCS"), (mldsa, "ML-DSA-44")]
+fn describe(xmss: usize, sphincs: usize, mldsa: usize, set: Set) -> String {
+    [(xmss, "leanXMSS"), (sphincs, "leanSPHINCS"), (mldsa, mldsa::name(set))]
         .into_iter()
         .filter(|&(n, _)| n > 0)
         .map(|(n, scheme)| format!("{} {scheme}", pretty_integer(n)))
@@ -131,11 +132,12 @@ pub fn run_aggregation(
     n_lean_xmss: usize,
     n_lean_sphincs: usize,
     n_mldsa: usize,
+    set: Set,
     n_blobs: usize,
     log_inv_rate: usize,
     plan: Plan,
 ) {
-    mldsa::check_count(n_mldsa);
+    mldsa::check_count(set, n_mldsa);
     let signatures = n_lean_xmss + n_lean_sphincs + n_mldsa;
     assert!(signatures > 0 || n_blobs > 0, "a leaf needs signatures or blobs");
     let trace_span = tracing::info_span!(
@@ -149,7 +151,7 @@ pub fn run_aggregation(
     .entered();
     let raw_lean_xmss = signers(0, n_lean_xmss);
     let raw_lean_sphincs = lean_sphincs_signers(0, n_lean_sphincs);
-    let mldsa = mldsa::Inputs::new(0, n_mldsa);
+    let mldsa = mldsa::Inputs::new(set, 0, n_mldsa);
     let blobs = blobs(n_blobs, 0);
     let mut inner_samples = Timing::default();
     let (stats, proof_bytes, prove_time, verify_time) = if let Some(inputs) = &mldsa {
@@ -160,7 +162,7 @@ pub fn run_aggregation(
                 let start = Instant::now();
                 let inner = inputs.prove();
                 inner_samples.push(start.elapsed().as_secs_f64());
-                let batch = mldsa::batch(&records, &inner);
+                let batch = mldsa::batch(set, &records, &inner);
                 let (claims, proof, stats) = aggregate_common(
                     &[],
                     raw_lean_xmss.clone(),
@@ -177,7 +179,7 @@ pub fn run_aggregation(
             CommonProof::verify,
             CommonProof::to_bytes,
         );
-        assert_eq!(claims.legacy.mldsa.len(), n_mldsa);
+        assert_eq!(mldsa::count(&claims, set), n_mldsa);
         println!(
             "  verified {} inner and {} leaf proofs (including warmup)",
             plan.repeat + 1,
@@ -209,7 +211,10 @@ pub fn run_aggregation(
 
     let mut inputs = Vec::new();
     if signatures > 0 {
-        inputs.push(format!("{} signatures", describe(n_lean_xmss, n_lean_sphincs, n_mldsa)));
+        inputs.push(format!(
+            "{} signatures",
+            describe(n_lean_xmss, n_lean_sphincs, n_mldsa, set)
+        ));
     }
     if n_blobs > 0 {
         inputs.push(format!("{} blobs", pretty_integer(n_blobs)));
@@ -260,6 +265,7 @@ pub fn run_recursion(
     per_leaf: usize,
     lean_sphincs_per_leaf: usize,
     mldsa_per_leaf: usize,
+    set: Set,
     blobs_per_leaf: usize,
     leaf_log_inv_rate: usize,
     log_inv_rate: usize,
@@ -267,7 +273,7 @@ pub fn run_recursion(
     plan: Plan,
 ) {
     assert!((1..=aggregation::MAX_RECURSIONS).contains(&n), "invalid child count");
-    mldsa::check_count(mldsa_per_leaf);
+    mldsa::check_count(set, mldsa_per_leaf);
     assert!(
         per_leaf > 0 || lean_sphincs_per_leaf > 0 || mldsa_per_leaf > 0 || blobs_per_leaf > 0,
         "a leaf needs signatures or blobs"
@@ -280,15 +286,17 @@ pub fn run_recursion(
         per_leaf,
         lean_sphincs_per_leaf,
         mldsa_per_leaf,
+        set,
         blobs_per_leaf,
         log_inv_rate: leaf_log_inv_rate,
     };
     let (claims, first_root, stats, proof_bytes, prove_time, verify_time) = if mldsa_per_leaf > 0 {
         let children = shape.leaves(n, |legacy, bytes| {
-            let claims = LocalClaims {
+            let mut claims = LocalClaims {
                 legacy,
                 ..Default::default()
             };
+            mldsa::swap_cache_lane(&mut claims, set);
             let proof = CommonProof::from_bytes(bytes, aggregation::PROTOCOL_VERSION)?;
             proof.verify(&claims).then_some((claims, proof))
         });
@@ -307,7 +315,7 @@ pub fn run_recursion(
             CommonProof::verify,
             CommonProof::to_bytes,
         );
-        assert_eq!(claims.legacy.mldsa.len(), n * mldsa_per_leaf);
+        assert_eq!(mldsa::count(&claims, set), n * mldsa_per_leaf);
         println!(
             "  verified {n} leaves and {} parent proofs (including warmup)",
             plan.repeat + 1
@@ -353,7 +361,7 @@ pub fn run_recursion(
     if per_leaf > 0 || lean_sphincs_per_leaf > 0 || mldsa_per_leaf > 0 {
         inputs.push(format!(
             "{} signatures",
-            describe(per_leaf, lean_sphincs_per_leaf, mldsa_per_leaf)
+            describe(per_leaf, lean_sphincs_per_leaf, mldsa_per_leaf, set)
         ));
     }
     if blobs_per_leaf > 0 {
@@ -388,6 +396,7 @@ struct LeafShape {
     per_leaf: usize,
     lean_sphincs_per_leaf: usize,
     mldsa_per_leaf: usize,
+    set: Set,
     blobs_per_leaf: usize,
     log_inv_rate: usize,
 }
@@ -412,7 +421,7 @@ impl LeafShape {
         )
             .hash(&mut hasher);
         if self.mldsa_per_leaf > 0 {
-            (self.mldsa_per_leaf, mldsa::SIGNER_SEED).hash(&mut hasher);
+            (self.set as u8, self.mldsa_per_leaf, mldsa::SIGNER_SEED).hash(&mut hasher);
         }
         let name = format!("../target/leaves-cache/leaf_{:016x}.bin", hasher.finish());
         Path::new(env!("CARGO_MANIFEST_DIR")).join(name)
@@ -457,7 +466,7 @@ impl LeafShape {
         let lean_sphincs = lean_sphincs_signers(0, n * self.lean_sphincs_per_leaf);
         for (done, &k) in missing.iter().enumerate() {
             println!("  proving leaf {}/{}", done + 1, missing.len());
-            let mldsa = mldsa::Inputs::new(k, self.mldsa_per_leaf);
+            let mldsa = mldsa::Inputs::new(self.set, k, self.mldsa_per_leaf);
             let xmss = lean_xmss[k * self.per_leaf..][..self.per_leaf].to_vec();
             let sphincs = lean_sphincs[k * self.lean_sphincs_per_leaf..][..self.lean_sphincs_per_leaf].to_vec();
             let matrix = matrix(&blobs(self.blobs_per_leaf, k as u64));
@@ -465,8 +474,8 @@ impl LeafShape {
                 let inner = inputs.prove();
                 inputs.verify(&inner);
                 let records = inputs.records();
-                let batch = mldsa::batch(&records, &inner);
-                let (claims, proof, _) = aggregate_common(
+                let batch = mldsa::batch(self.set, &records, &inner);
+                let (mut claims, proof, _) = aggregate_common(
                     &[],
                     xmss,
                     sphincs,
@@ -478,6 +487,7 @@ impl LeafShape {
                 .expect("leaf aggregates");
                 assert!(proof.verify(&claims));
                 println!("  verified inner and leaf proofs");
+                mldsa::swap_cache_lane(&mut claims, self.set);
                 (claims.legacy, proof.to_bytes())
             } else {
                 let (claims, proof, _) = aggregate(
