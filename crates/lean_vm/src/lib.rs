@@ -1,7 +1,11 @@
 //! leanVM aggregates:
 //! - leanXMSS signature (stateful, for the consensus layer)
 //! - leanSPHINCS (stateless, for the execution layer)
+//! - ML-DSA-44 via [`aggregate_mldsa`]
 //! - LeanDA (PQ blobs)
+//!
+//! Choose one guest per tree. Use [`aggregate`] for the stock guest or [`aggregate_mldsa`]
+//! at every node of a tree that includes ML-DSA-44, even on branches with only stock claims.
 //!
 //! `cpu_tiers` adds the prover's CPU tiers (`crates/tiers`), which `cargo vendor` cannot copy.
 //!

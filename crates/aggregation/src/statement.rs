@@ -35,8 +35,8 @@ pub(super) fn claim_list_digest(claims: impl IntoIterator<Item = [F192; CLAIM_CE
     cell_hash(claims.into_iter().flatten())
 }
 
-/// The cells a claim of either scheme has in a list, 80 bytes, 16 a cell: its key's root, its public parameter `P`,
-/// then the message ([`claim_cells`]).
+/// Five 16-byte cells per claim. Stock schemes store the key's root, `P` and the message
+/// ([`claim_cells`]). ML-DSA-44 stores the key hash, the message and a zero cell ([`mldsa_claim_cells`]).
 pub(super) const CLAIM_CELLS: usize = 5;
 /// The cells the guest hints for a raw signature's claim ([`claim_hint`]). The guest reads `h[0..6]`, the 32-bit
 /// values, each as a value slot's second cell, and `h[6..13]` in `K`, in pairs and the last beside an edge cell.

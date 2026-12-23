@@ -1,28 +1,27 @@
 //! Recursive aggregation of signature claims and LeanDA blobs, proved by [`dispatch::TieredProver`].
 //!
-//! One bytecode (`guests/lean_ethereum.py`) serves every node of an aggregation tree.
+//! Choose one guest for every leaf and merge in a tree. [`aggregate`] uses the stock
+//! [`unified_guest`] (`guests/lean_ethereum.py`). [`aggregate_mldsa`] uses [`mldsa_guest`],
+//! which also verifies an ML-DSA-44 inner proof when a batch is supplied. Use this
+//! guest even for stock-only leaves if any part of the tree needs ML-DSA-44.
 //!
-//! A node verifies `n_raw_lean_xmss` leanXMSS signatures, `n_raw_lean_sphincs` leanSPHINCS
-//! signatures and `n_children` sub-proofs **of this same bytecode**, and
-//! by default publishes the sorted deduplicated union of their signer sets. A claim
-//! of either scheme is a `(pubkey, message)` pair; a leanXMSS signature carries its own
-//! leaf index, which the statement does not record. Coverage is what carries the
-//! security claim: a write-once slot per declared claim, written once by each raw
-//! signature and each child claim, plus a final count, so every declared claim is
-//! backed by a real signature or a verified child.
+//! Both guests verify raw leanXMSS and leanSPHINCS signatures and child proofs
+//! of the same bytecode. By default each node publishes the sorted, deduplicated
+//! union of the claims. A stock signature claim is a `(pubkey, message)` pair.
+//! The leanXMSS leaf index stays in the signature. An ML-DSA-44 claim pairs
+//! the Keccak-256 hash of the public key with the 32-byte message.
 //!
-//! Those slots are one contiguous region per scheme, so the one range check a write
-//! already needs also keeps a signature off the other scheme's declared claims: that
-//! is what makes the published split mean which scheme verified which claim, at
-//! every level of the tree.
+//! Coverage uses a write-once slot for each declared claim and a final count.
+//! Raw signatures, verified inner records and child claims write to disjoint
+//! regions by scheme. A range check keeps each write in its scheme's region.
 //!
 //! A duplicate slot sits outside the prefix the digest hashes, so a claim in one is
-//! covered and not published. `aggregate`'s `OutputClaims::Only` rests on that. A slot holds
-//! five cells, a claim's root, P and message, 80 bytes in all, which a signature's check
-//! writes from the key and message it verifies.
+//! covered and not published. [`OutputClaims::Only`] relies on this. Each slot has
+//! five 16-byte cells. Stock claims store the key's root, `P` and the message.
+//! ML-DSA-44 stores two cells each for the key hash and message, then a zero cell.
 //!
 //! The bytecode is compiled to a fixed point on its own size
-//! ([`unified_guest`]): the recursion placeholders depend on the inner bytecode
+//! because the recursion placeholders depend on the inner bytecode
 //! size, and here the inner bytecode is this one. Its digest does not need a
 //! fixed point, riding the statement instead of the code.
 //!
