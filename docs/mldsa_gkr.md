@@ -71,6 +71,31 @@ and leaf times separately. Recursion uses verified cached leaves and
 measures the parent. Every new inner and outer proof is verified,
 including the warmup.
 
+## Results
+
+Table 4 reports medians over ten paired rounds at 1,024 signatures per batch. We rotated the four rows each round on a shared Apple M4 Max (36 GiB, 14 logical CPUs, macOS 27.3.1, Rust 1.97.1). We used the CPU with 13 prover threads and one verifier thread, leanVM protocol 11, the 128-bit ROM configuration per proof and rate 1/2 for leaves and merges.
+
+| Program | Set | Resident (ms/sig) | Cold (ms/sig) | Parent proof (KiB) | Parent verifier call (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Multi | ML-DSA-44 | 2.207 | 3.799 | 307.8 | 16.45 |
+| Multi | ML-DSA-65 | 3.816 | 5.535 | 307.6 | 15.86 |
+| Multi | ML-DSA-87 | 5.047 | 6.877 | 307.9 | 16.54 |
+| 44-only | ML-DSA-44 | 2.171 | 2.992 | 302.5 | 13.57 |
+
+Each round used fresh prevalidated batches and independent siblings with distinct keys, random 32-byte messages and empty context. Both modes shared inputs, as did the two ML-DSA-44 programs. Each launch required at least 16 GiB available (free, inactive and speculative pages), no monitored builds and a five-second time-weighted average of at most 100% CPU outside the harness process tree (one logical CPU). Across 880 launches including preparation, one-minute load ranged from 1.812 to 10.213. The minimum available memory was 16.013 GiB.
+
+Each batch pays for one inner proof, one leaf and one full merge. We summed these times within rounds and excluded launch waits, sibling preparation and verification. Resident times include reads and synchronized writes (`fsync`) and exclude setup and one warm-up per server. Cold times include startup and I/O through exit. Parent sizes use cold proofs. The one-thread call uses a resident proof in a fresh process after loading and decoding the proof and claims.
+
+### Source revisions
+
+The measured multi-parameter commit is not on a public branch. Its measurement harness is outside this branch. The published sources have the same guest image and formal sources. The multi-parameter program used the sparse verifier. The [44-only program](https://github.com/yhl125/leanVM/blob/feat/mldsa44-gkr/docs/mldsa_gkr.md) used its original verifier.
+
+| Source | Commit | Tree |
+| --- | --- | --- |
+| Multi-parameter measurement | `5a0839e730da2bf5a4dde53326445dfb6480f29f` | `b2420512ec02435f0eb8b2313c8f599c1546cc5c` |
+| Published multi-parameter sources | `2da69b4ba2199176b1c1d4579ca0e018eae8692d` | `4b1a6382a68145d7eaf5bcccd46bb34c0fffebfa` |
+| Release, protocol 11, ML-DSA-44 | `346c1d9b95d29aa259d1903c20bcfd36ee436b45` | `60159c0f1dc74877c029b63c564f0657cda47734` |
+
 ## Formal model
 
 Run `(cd formal/Proofs/mldsa_gkr && lake build ArkLibLintPlugin:shared)` and `(cd formal && bash check-all.sh mldsa_gkr)` with Lean 4.36.0. The gate checks the axiom dependencies of 83 declarations, including the shared 44 results. The fixed tables cover counts 1 through 4,096 at the correct depth.
